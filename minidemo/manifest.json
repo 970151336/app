@@ -1,0 +1,20 @@
+{
+  "name": "PWA 演示 · MpTabRouter",
+  "short_name": "PWA 演示",
+  "description": "基于 MpTabTemplate / MPNavTemplate / MpPageRouter 的 PWA 演示应用",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#0e0e11",
+  "theme_color": "#0e0e11",
+  "categories": ["productivity", "demo"],
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

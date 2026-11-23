@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>我的</title>
+    <link rel="stylesheet" href="./page.css">
+    <script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+    <script src="./page.js"></script>
+    <style>
+        .profile {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            padding: 4px 2px 18px;
+        }
+        .profile img {
+            width: 58px; height: 58px; border-radius: 15px;
+            box-shadow: 0 8px 20px rgba(255, 82, 92, .28);
+        }
+        .profile .n { font-size: 18px; font-weight: 600; letter-spacing: -.3px; }
+        .profile .s { font-size: 12px; color: var(--text-2); margin-top: 3px; }
+    </style>
+</head>
+<body class="is-tab-page">
+
+<div class="profile">
+    <img src="../icons/icon-192.png" alt="PWA 演示">
+    <div>
+        <div class="n">PWA 演示</div>
+        <div class="s" id="profileSub">v1.0.0 · MpTabRouter 外壳</div>
+    </div>
+</div>
+
+<div class="section-title">PWA</div>
+<div class="card-list">
+    <div class="row" id="rowPanel">
+        <div class="ico">◆</div>
+        <div class="body">
+            <div class="title">能力面板</div>
+            <div class="sub">缓存明细、版本、更新与存储</div>
+        </div>
+        <div class="value" id="vSw">—</div>
+        <div class="chevron"></div>
+    </div>
+    <div class="row" id="rowAbout">
+        <div class="ico grey">i</div>
+        <div class="body">
+            <div class="title">关于本演示</div>
+            <div class="sub">三个库的职责与目录结构</div>
+        </div>
+        <div class="chevron"></div>
+    </div>
+</div>
+
+<div class="section-title">操作</div>
+<div class="card-list">
+    <div class="row" id="rowInstall">
+        <div class="ico blue">↓</div>
+        <div class="body">
+            <div class="title">安装到桌面</div>
+            <div class="sub">独立窗口启动</div>
+        </div>
+        <div class="value" id="vInstall">—</div>
+        <div class="chevron"></div>
+    </div>
+    <div class="row" id="rowUpdate">
+        <div class="ico green">⟳</div>
+        <div class="body">
+            <div class="title">检查更新</div>
+            <div class="sub">向 Service Worker 请求新版本</div>
+        </div>
+        <div class="value" id="vUpdate">—</div>
+        <div class="chevron"></div>
+    </div>
+    <div class="row" id="rowClear">
+        <div class="ico grey">⌫</div>
+        <div class="body">
+            <div class="title">清除缓存并刷新</div>
+            <div class="sub">删掉所有 Cache Storage 后重载</div>
+        </div>
+        <div class="chevron"></div>
+    </div>
+</div>
+
+<div class="footnote" id="footNote">安全上下文：检测中…</div>
+
+<script>
+    MpPageLifeCycle.init({
+        onLoad: function () { refresh(); },
+        onShow: function () { refresh(); },
+        onHide: function () { },
+        onDestroy: function () { }
+    });
+
+    function refresh() {
+        var s = PAGE.state();
+        document.getElementById('vSw').textContent = s.swError ? '失败' : (s.swControlled ? '已接管' : '未接管');
+        document.getElementById('vInstall').textContent = s.installed ? '已安装' : (s.canInstall ? '可安装' : '未就绪');
+        document.getElementById('vUpdate').textContent = s.updateReady ? '有新版本' : '—';
+        document.getElementById('profileSub').textContent = 'v' + (s.version || '1.0.0') +
+            (s.standalone ? ' · 独立窗口' : ' · 浏览器');
+        document.getElementById('footNote').textContent = s.secure
+            ? '安全上下文：已满足（可注册 Service Worker）'
+            : '安全上下文：未满足，Service Worker 不会注册；请用 https 或 localhost';
+    }
+
+    PAGE.on('#rowPanel', function () {
+        MpNavigateTo('./pages/pwa.html', 'PWA 能力面板');
+    });
+    PAGE.on('#rowAbout', function () {
+        MpNavigateTo('./pages/about.html', '关于本演示');
+    });
+
+    PAGE.on('#rowInstall', function () {
+        var api = PAGE.host();
+        var s = PAGE.state();
+        if (s.installed) { PAGE.toast('已经在独立窗口运行了'); return; }
+        if (!api || !s.canInstall) { PAGE.toast('请用浏览器菜单手动添加'); return; }
+        api.install().then(function (r) {
+            PAGE.toast(r.ok ? '安装已开始' : '已取消');
+            refresh();
+        });
+    });
+
+    PAGE.on('#rowUpdate', function () {
+        var api = PAGE.host();
+        if (!api) { PAGE.toast('当前环境不可用'); return; }
+        PAGE.toast('检查中…');
+        api.checkUpdate().then(function (result) {
+            if (result === 'ready') {
+                PAGE.toast('发现新版本，去能力面板应用');
+                refresh();
+            } else if (result === 'latest') {
+                PAGE.toast('已是最新版本');
+            } else {
+                PAGE.toast('检查失败，可能缺少 Service Worker');
+            }
+        });
+    });
+
+    PAGE.on('#rowClear', function () {
+        var api = PAGE.host();
+        if (!api) { PAGE.toast('当前环境不可用'); return; }
+        api.clearCaches();
+        PAGE.toast('正在清空缓存…');
+    });
+
+    var host = PAGE.host();
+    if (host) host.subscribe(refresh);
+    refresh();
+    setTimeout(refresh, 1200);
+</script>
+</body>
+</html>

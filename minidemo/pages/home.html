@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>首页</title>
+    <link rel="stylesheet" href="./page.css">
+    <script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+    <script src="./page.js"></script>
+</head>
+<body class="is-tab-page">
+
+<div class="hero">
+    <div class="eyebrow">App Shell · PWA</div>
+    <h1>PWA 演示</h1>
+    <p>MpTabTemplate 做外壳、MPNavTemplate 做导航、MpPageRouter 做页面栈，再补一层 Service Worker —— 装进桌面也能离线打开。</p>
+    <div class="chips">
+        <span class="chip" id="chipNet">网络 · 检测中</span>
+        <span class="chip" id="chipShell">离线缓存 · 检测中</span>
+        <span class="chip off" id="chipMode">运行模式 · 浏览器</span>
+    </div>
+</div>
+
+<div class="stat-grid">
+    <div class="stat">
+        <div class="k">网络</div>
+        <div class="v" id="stNet">—</div>
+    </div>
+    <div class="stat">
+        <div class="k">Service Worker</div>
+        <div class="v" id="stSw">—</div>
+    </div>
+    <div class="stat">
+        <div class="k">安装状态</div>
+        <div class="v" id="stInstall">—</div>
+    </div>
+    <div class="stat">
+        <div class="k">缓存版本</div>
+        <div class="v" id="stVersion">—</div>
+    </div>
+</div>
+
+<div class="section-title">安装</div>
+<div class="card">
+    <div class="row" style="padding:0;border:none;">
+        <div class="ico">↓</div>
+        <div class="body">
+            <div class="title">装到桌面，像原生 App 一样打开</div>
+            <div class="sub" id="installDesc">独立窗口、无地址栏、可离线启动</div>
+        </div>
+    </div>
+    <div class="btn-row">
+        <button class="btn" type="button" id="btnInstall">立即安装</button>
+        <button class="btn ghost" type="button" id="btnPanel">能力面板</button>
+    </div>
+    <div class="tip" id="installTip" hidden></div>
+</div>
+
+<div class="section-title">路由与导航</div>
+<div class="card-list">
+    <div class="row" data-route="./pages/detail.html" data-title="页面详情" data-payload="tab-stack">
+        <div class="ico blue">⇢</div>
+        <div class="body">
+            <div class="title">push 一个子页面</div>
+            <div class="sub">iOS 滑入动画、TabBar 自动隐藏、右滑可返回</div>
+        </div>
+        <div class="chevron"></div>
+    </div>
+    <div class="row" data-route="./pages/detail.html" data-title="生命周期" data-payload="lifecycle">
+        <div class="ico green">⟳</div>
+        <div class="body">
+            <div class="title">查看 onLoad / onShow / onHide</div>
+            <div class="sub">子页面用 MpPageLifeCycle.init 接收派发</div>
+        </div>
+        <div class="chevron"></div>
+    </div>
+    <div class="row" data-route="./pages/pwa.html" data-title="PWA 能力面板">
+        <div class="ico">◆</div>
+        <div class="body">
+            <div class="title">PWA 能力面板</div>
+            <div class="sub">缓存明细、更新、持久化存储</div>
+        </div>
+        <div class="chevron"></div>
+    </div>
+</div>
+
+<div class="footnote">
+    首次打开后会自动缓存 App Shell；断网后从桌面图标启动仍然可用。<br>
+    Service Worker 只在 <b>https</b> 或 <b>localhost</b> 下生效。
+</div>
+
+<script>
+    MpPageLifeCycle.init({
+        onLoad: function (data) {
+            PAGE.right('面板', 'mpRightTap');
+        },
+        onShow: function () {
+            refresh();
+        },
+        onHide: function () { },
+        onDestroy: function () { }
+    });
+
+    function mpRightTap() {
+        PAGE.toast('这是导航栏右侧按钮，点击回调在业务页里执行');
+    }
+
+    var host = PAGE.host();
+
+    function setText(id, text, cls) {
+        var el = document.getElementById(id);
+        if (!el) return;
+        el.textContent = text;
+        el.className = (id.indexOf('st') === 0 ? 'v ' : 'chip ') + (cls || '');
+    }
+
+    function refresh() {
+        var s = PAGE.state();
+
+        setText('chipNet', s.online ? '网络 · 在线' : '网络 · 离线', s.online ? 'on' : 'off');
+        setText('chipShell', s.swControlled ? '离线缓存 · 已接管' : '离线缓存 · 未接管', s.swControlled ? 'on' : 'off');
+        setText('chipMode', s.standalone ? '运行模式 · 独立窗口' : '运行模式 · 浏览器', s.standalone ? 'on' : 'off');
+
+        setText('stNet', s.online ? '在线' : '离线', s.online ? 'good' : 'bad');
+        setText('stSw', s.swError ? '注册失败' : (s.swControlled ? '已接管' : (s.swSupported ? '待接管' : '不支持')),
+            s.swError ? 'bad' : (s.swControlled ? 'good' : 'idle'));
+        setText('stInstall', s.installed ? '已安装' : (s.canInstall ? '可安装' : '未就绪'),
+            s.installed ? 'good' : (s.canInstall ? 'warn' : 'idle'));
+        setText('stVersion', s.version || '—', 'idle');
+
+        var btn = document.getElementById('btnInstall');
+        var tip = document.getElementById('installTip');
+        if (s.installed) {
+            btn.textContent = '已安装到桌面';
+            btn.disabled = true;
+            tip.hidden = false;
+            tip.className = 'tip ok';
+            tip.textContent = '当前正以独立窗口运行（display-mode: standalone）。';
+        } else if (s.canInstall) {
+            btn.textContent = '立即安装';
+            btn.disabled = false;
+            tip.hidden = true;
+        } else {
+            btn.textContent = '查看安装说明';
+            btn.disabled = false;
+            tip.hidden = false;
+            if (s.swControlled) {
+                tip.className = 'tip ok';
+                tip.textContent = '离线缓存已就绪，但浏览器这次没有派发安装事件：可以在浏览器菜单里选“安装应用 / 添加到主屏幕”；iOS 用 Safari 分享菜单里的“添加到主屏幕”。';
+            } else {
+                tip.className = 'tip';
+                tip.textContent = '还没拿到安装事件：请用 https 或 localhost 打开，并确认 Service Worker 已注册接管。iOS 需在 Safari 分享菜单里选择“添加到主屏幕”。';
+            }
+        }
+        document.getElementById('installDesc').textContent = s.standalone
+            ? '已经是独立窗口运行中'
+            : '独立窗口、无地址栏、可离线启动';
+    }
+
+    PAGE.on('#btnInstall', function () {
+        var api = PAGE.host();
+        var s = PAGE.state();
+        if (s.installed) return;
+        if (!api || !s.canInstall) {
+            PAGE.toast('在浏览器菜单里选“安装应用”或“添加到主屏幕”');
+            return;
+        }
+        api.install().then(function (r) {
+            if (r.ok) PAGE.toast('安装已开始');
+            else if (r.reason === 'dismissed') PAGE.toast('已取消安装');
+            else PAGE.toast('安装不可用，请用浏览器菜单手动添加');
+            refresh();
+        });
+    });
+
+    PAGE.on('#btnPanel', function () {
+        MpNavigateTo('./pages/pwa.html1', 'PWA 能力面板');
+    });
+
+    var ROUTE_DATA = {
+        'tab-stack': {
+            name: '页面详情',
+            tag: 'Detail · push 页面',
+            desc: '这个页面由 MpNavigateTo 压入，TabBar 自动隐藏，导航栏标题、返回箭头、右滑返回都由路由层接管。',
+            url: './pages/detail.html',
+            points: [
+                'MpNavigateTo(path, title, data) 三个参数分别对应页面地址、导航栏标题、带进子页面的数据',
+                '子页面栈深 > 1 时，宿主自动隐藏 TabBar；返回根页面再显示',
+                '返回时本页收到 onHide + onDestroy，上一个页面收到 onShow',
+                '边缘右滑返回由路由层的边缘手势层接管'
+            ]
+        },
+        'lifecycle': {
+            name: '生命周期',
+            tag: 'Lifecycle · 派发',
+            desc: '业务页引入 MpPageRouter.js 后调用 MpPageLifeCycle.init({...})，路由层会把四个时机派发进来。',
+            url: './pages/detail.html',
+            points: [
+                'onLoad：只派发一次，参数是 navigateTo 带过来的 data',
+                'onShow：每次显示都会来，包含 isFirstShow 与 stackLength',
+                'onHide：被新页面覆盖或被切走的 Tab 会收到',
+                'onDestroy：页面出栈时派发，随后 iframe 被移除'
+            ]
+        }
+    };
+
+    document.querySelectorAll('.row[data-route]').forEach(function (row) {
+        row.addEventListener('click', function () {
+            var key = row.dataset.payload;
+            var extra = ROUTE_DATA[key] || {};
+            MpNavigateTo(row.dataset.route, row.dataset.title, Object.assign({
+                from: '首页',
+                time: new Date().toISOString()
+            }, extra));
+        });
+    });
+
+    if (host) host.subscribe(refresh);
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+    refresh();
+    setTimeout(refresh, 1500);
+</script>
+</body>
+</html>

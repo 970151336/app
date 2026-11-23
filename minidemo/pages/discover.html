@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>发现</title>
+    <link rel="stylesheet" href="./page.css">
+    <script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+    <script src="./page.js"></script>
+</head>
+<body class="is-tab-page">
+
+<div class="hero">
+    <div class="eyebrow">Libraries</div>
+    <h1>发现</h1>
+    <p>这套外壳只有三个文件，各管一层。点开任意一张卡片，用一个独立子页面看它的职责、关键配置和调用方式。</p>
+    <div class="chips">
+        <span class="chip">Tab 层</span>
+        <span class="chip">导航层</span>
+        <span class="chip">路由层</span>
+    </div>
+</div>
+
+<div class="section-title">三件套</div>
+<div class="card-list" id="libList">
+    <div class="row" data-lib="tab">
+        <div class="ico">T</div>
+        <div class="body">
+            <div class="title">MpTabTemplate.js</div>
+            <div class="sub">TabBar 外壳：注入样式、构建 DOM、每个 Tab 挂独立导航栈</div>
+        </div>
+        <div class="value">40 KB</div>
+        <div class="chevron"></div>
+    </div>
+    <div class="row" data-lib="nav">
+        <div class="ico blue">N</div>
+        <div class="body">
+            <div class="title">MPNavTemplate.js</div>
+            <div class="sub">导航模板：用 srcdoc 生成导航控制器，返回箭头 / 标题 / 右侧按钮</div>
+        </div>
+        <div class="value">11 KB</div>
+        <div class="chevron"></div>
+    </div>
+    <div class="row" data-lib="router">
+        <div class="ico green">R</div>
+        <div class="body">
+            <div class="title">MpPageRouter.js</div>
+            <div class="sub">页面路由：iframe 页面栈、iOS push/pop、边缘右滑返回</div>
+        </div>
+        <div class="value">67 KB</div>
+        <div class="chevron"></div>
+    </div>
+</div>
+
+<div class="section-title">PWA 层</div>
+<div class="card-list">
+    <div class="row" data-lib="sw">
+        <div class="ico grey">◆</div>
+        <div class="body">
+            <div class="title">Service Worker 缓存策略</div>
+            <div class="sub">导航网络优先、静态缓存优先、远端库用 opaque 缓存</div>
+        </div>
+        <div class="chevron"></div>
+    </div>
+    <div class="row" data-lib="manifest">
+        <div class="ico grey">▣</div>
+        <div class="body">
+            <div class="title">manifest 与安装条件</div>
+            <div class="sub">start_url、scope、display、图标与 beforeinstallprompt</div>
+        </div>
+        <div class="chevron"></div>
+    </div>
+</div>
+
+<div class="section-title">试一试</div>
+<div class="card">
+    <div class="muted">切到别的 Tab 再切回来，每个 Tab 的页面栈和滚动位置都会被保留 —— 这是壳层自己记的，不需要业务页参与。</div>
+    <div class="btn-row">
+        <button class="btn ghost" type="button" id="btnJump">去“我的”看面板</button>
+    </div>
+</div>
+
+<div class="footnote">数据全部由 MpNavigateTo(path, title, data) 传进子页面的 onLoad(data)。</div>
+
+<script>
+    var LIBS = {
+        tab: {
+            name: 'MpTabTemplate.js',
+            tag: '外壳 / TabBar',
+            url: 'http://129.204.117.172/static/js/MpTabTemplate.js',
+            desc: '宿主页面只要在 body 里调用一次 MpTabRouter.init({...})，它负责注入样式、构建 TabBar DOM、给每个 Tab 挂一套独立的导航栈，并做 TabBar 显隐、生命周期派发、滚动位置记忆和首屏 splash。',
+            points: [
+                '必填项只有 TABS：[{ key, title, path, icon }]，缺省图标按 key 命中 home / hot / search / mine 等常用图标',
+                'THEME 统一控制 primary、navBg、tabBg、border、文字色，导航层和 Tab 层共用同一套变量',
+                'BASE 是业务页的相对路径基准，默认取当前目录',
+                'SCROLL_MEMORY 打开后，切走再切回会恢复到原来的滚动位置',
+                '第一个 Tab 的子页面自动隐藏 TabBar，返回根页面再显示'
+            ]
+        },
+        nav: {
+            name: 'MPNavTemplate.js',
+            tag: '导航 / 控制器',
+            url: 'http://129.204.117.172/static/js/MPNavTemplate.js',
+            desc: '对外只暴露 NavFactory.buildNavController(cfg)，返回一段完整 HTML 字符串，被写进 iframe.srcdoc。这段 HTML 里有导航栏的 DOM、样式，并在 load 后 new 一个 MpPageRouter。',
+            points: [
+                'cfg 字段：rootTitle、rootPath、base、theme、docTitle',
+                'base 决定 srcdoc 里相对路径怎么解析，所以业务页里写 ./pages/xxx.html 也能命中',
+                '标题栏点击会转发 receiveNativeMessage，可对接原生容器',
+                '导航栏高度 44px + env(safe-area-inset-top)，业务页顶部留白要照这个值算'
+            ]
+        },
+        router: {
+            name: 'MpPageRouter.js',
+            tag: '路由 / 页面栈',
+            url: 'http://129.204.117.172/static/js/MpPageRouter.js',
+            desc: '把每个业务页装进一个 iframe，用 transform 做 iOS 风格 push/pop，同时维护页面栈、标题、左右按钮和边缘滑动手势。业务页通过注入的全局方法调用它。',
+            points: [
+                '业务页调用：MpNavigateTo(path, title, data)、MpBack()、MpGoHome()',
+                '业务页需要自己引一份 MpPageRouter.js，并调用 MpPageLifeCycle.init({ onLoad, onShow, onHide, onDestroy })',
+                '导航栏：MpSetNavTitle、MpSetNavRightBar、MpSetBackBtnVisible、MpSetNavBarHidden',
+                '边缘手势区默认 64px，可用 MpSetSwipeEdgeWidth / MpSetSwipeEdgeTop 调整',
+                '页面数据通过 data 一路带到 onLoad(data)'
+            ]
+        },
+        sw: {
+            name: 'Service Worker 缓存策略',
+            tag: 'PWA / 离线',
+            url: './sw.js',
+            desc: '安装阶段预缓存 App Shell，并把三个没有 CORS 头的远端库用 no-cors 抓成 opaque response 存进运行时缓存，这样外壳离线也能起得来。',
+            points: [
+                '导航请求：网络优先，2.5 秒没响应就回落缓存',
+                '静态资源：缓存优先，命中就直接回，没有再去网络并回填',
+                '跨域脚本：缓存优先，opaque response 同样可存取',
+                '版本升级：新版本进入 waiting，由面板触发 SKIP_WAITING 后才接管',
+                '清缓存走 self.caches.keys() 全删，然后 reload'
+            ]
+        },
+        manifest: {
+            name: 'manifest 与安装条件',
+            tag: 'PWA / 安装',
+            url: './manifest.webmanifest',
+            desc: 'Chrome 判定可安装需要：有 manifest、start_url 可访问、display 为 standalone、有 192/512 图标、且有带 fetch 处理器的 Service Worker，并且页面运行在安全上下文里。',
+            points: [
+                'start_url 用 ./index.html，scope 保持应用根目录',
+                '图标提供 192、512 与 maskable 三种用途',
+                'http://localhost 算安全上下文，直接用局域网 IP 或 http 域名不算',
+                '满足条件后浏览器才派发 beforeinstallprompt，调用 prompt() 弹安装框',
+                'iOS 没有这个事件，只能走分享菜单“添加到主屏幕”'
+            ]
+        }
+    };
+
+    MpPageLifeCycle.init({
+        onLoad: function (data) { },
+        onShow: function () { },
+        onHide: function () { },
+        onDestroy: function () { }
+    });
+
+    document.querySelectorAll('.row[data-lib]').forEach(function (row) {
+        row.addEventListener('click', function () {
+            var item = LIBS[row.dataset.lib];
+            if (!item) return;
+            MpNavigateTo('./pages/detail.html', item.name, item);
+        });
+    });
+
+    PAGE.on('#btnJump', function () {
+        MpSetTabbarSelectIndex(2);
+    });
+</script>
+</body>
+</html>

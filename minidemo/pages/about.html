@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>关于本演示</title>
+    <link rel="stylesheet" href="./page.css">
+    <script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+    <script src="./page.js"></script>
+    <style>
+        .tree {
+            margin: 0;
+            padding: 12px 14px;
+            border-radius: 12px;
+            background: #12121a;
+            border: .5px solid var(--border);
+            color: #b2b2c0;
+            font: 12px/1.85 "SF Mono", ui-monospace, Menlo, monospace;
+            white-space: pre;
+            overflow-x: auto;
+        }
+        .tree b { color: var(--primary); font-weight: 600; }
+    </style>
+</head>
+<body>
+
+<div class="hero">
+    <div class="eyebrow">About</div>
+    <h1>关于本演示</h1>
+    <p>一个只有 10 个文件、三个远端库的 PWA 壳子。所有 Tab、导航栏、页面栈、缓存都在这套结构里。</p>
+</div>
+
+<div class="section-title">目录结构</div>
+<div class="card">
+<pre class="tree">minidemo/
+├── index.html          宿主：MpTabRouter.init
+├── manifest.webmanifest
+├── sw.js               预缓存 + 运行时缓存
+├── js/pwa-host.js      宿主侧 PWA 能力
+├── pages/
+│   ├── page.css        页面通用样式
+│   ├── page.js         页面公共工具
+│   ├── home.html       首页（Tab 1）
+│   ├── discover.html   发现（Tab 2）
+│   ├── mine.html       我的（Tab 3）
+│   ├── detail.html     通用详情（子页面）
+│   ├── pwa.html        能力面板（子页面）
+│   └── about.html      本页
+├── icons/              192 / 512 / maskable
+└── offline.html        离线兜底页</pre>
+</div>
+
+<div class="section-title">三层结构</div>
+<div class="card-list">
+    <div class="row" style="cursor:default;">
+        <div class="ico">T</div>
+        <div class="body">
+            <div class="title">MpTabTemplate.js</div>
+            <div class="sub">建 TabBar，给每个 Tab 挂一套独立导航栈；负责 TabBar 显隐、滚动记忆、生命周期派发。</div>
+        </div>
+    </div>
+    <div class="row" style="cursor:default;">
+        <div class="ico blue">N</div>
+        <div class="body">
+            <div class="title">MPNavTemplate.js</div>
+            <div class="sub">用 srcdoc 拼出每个 Tab 的导航控制器：导航栏 DOM + 样式 + new MpPageRouter。</div>
+        </div>
+    </div>
+    <div class="row" style="cursor:default;">
+        <div class="ico green">R</div>
+        <div class="body">
+            <div class="title">MpPageRouter.js</div>
+            <div class="sub">iframe 页面栈、iOS push/pop 动画、边缘滑动返回、导航栏按钮状态按页保存。</div>
+        </div>
+    </div>
+    <div class="row" style="cursor:default;">
+        <div class="ico grey">◆</div>
+        <div class="body">
+            <div class="title">PWA 层（本项目新增）</div>
+            <div class="sub">manifest + Service Worker + 宿主 pwa-host.js，三个库本身不做离线与安装。</div>
+        </div>
+    </div>
+</div>
+
+<div class="section-title">接入时要注意</div>
+<div class="card">
+    <div class="muted" style="line-height:1.75;">
+        · 业务页必须自己引一份 MpPageRouter.js，并调用 MpPageLifeCycle.init 才会收到生命周期；<br>
+        · 导航控制器用 srcdoc + &lt;base&gt;，所以页面里所有相对路径都以应用根目录为基准；<br>
+        · 页面顶部要留 44px + 安全区给导航栏，根 Tab 页底部要留 49px + 安全区给 TabBar；<br>
+        · 远端库没有 CORS 头，Service Worker 里只能用 no-cors 存成 opaque response。
+    </div>
+</div>
+
+<div class="section-title">库地址</div>
+<div class="card">
+    <div class="kv"><span class="k">TabBar</span><span class="v">…/static/js/MpTabTemplate.js</span></div>
+    <div class="kv"><span class="k">导航模板</span><span class="v">…/static/js/MPNavTemplate.js</span></div>
+    <div class="kv"><span class="k">页面路由</span><span class="v">…/static/js/MpPageRouter.js</span></div>
+</div>
+
+<script>
+    MpPageLifeCycle.init({
+        onLoad: function () { PAGE.right('返回', 'mpRightTap'); },
+        onShow: function () { },
+        onHide: function () { },
+        onDestroy: function () { }
+    });
+
+    function mpRightTap() { MpBack(); }
+</script>
+</body>
+</html>

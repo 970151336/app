@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PWA 演示 · MpTabRouter</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="./manifest.json">
+    <meta name="theme-color" content="#0e0e11">
+    <meta name="description" content="用 MpTabTemplate / MPNavTemplate / MpPageRouter 三件套做的 PWA 演示">
+    <link rel="apple-touch-icon" href="./icons/icon-180.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="PWA 演示">
+
+    <!-- 宿主壳：TabBar 模板库 -->
+    <script src="http://129.204.117.172/static/js/MpTabTemplate.js"></script>
+    <!-- 宿主侧 PWA 能力（安装 / 缓存 / 版本信息） -->
+    <script src="./js/pwa-host.js"></script>
+
+    <style>
+        html, body { margin: 0; padding: 0; height: 100%; background: #0e0e11; }
+    </style>
+</head>
+<body>
+<script>
+    (function () {
+        var APP_BASE = new URL('./', location.href).href;
+
+        MpTabRouter.init({
+            APP_TITLE: 'PWA 演示',
+            BASE: APP_BASE,
+            TABS: [
+                { key: 'home', title: '首页', path: './pages/home.html' },
+                { key: 'hot', title: '发现', path: './pages/discover.html' },
+                { key: 'mine', title: '我的', path: './pages/mine.html' }
+            ],
+            THEME: {
+                primary: '#ff6a3d',
+                navBg: 'rgba(14, 14, 17, 0.92)',
+                tabBg: 'rgba(17, 17, 21, .96)',
+                border: 'rgba(255, 255, 255, 0.08)',
+                text: '#f2f2f5',
+                text2: '#7c7c88',
+                bg: '#0e0e11',
+                navTitleColor: '#ffffff'
+            },
+            SCROLL_MEMORY: true,
+            SPLASH: true,
+            CLOSE_BTN_FORBIDDEN: true
+        });
+    })();
+</script>
+</body>
+</html>

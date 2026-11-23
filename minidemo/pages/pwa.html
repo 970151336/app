@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>PWA 能力面板</title>
+    <link rel="stylesheet" href="./page.css">
+    <script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+    <script src="./page.js"></script>
+</head>
+<body>
+
+<div class="hero">
+    <div class="eyebrow">Runtime · PWA</div>
+    <h1>能力面板</h1>
+    <p>直接读浏览器里的真实状态：Service Worker 是否接管、缓存里有什么、能不能装、能不能持久化。</p>
+    <div class="chips">
+        <span class="chip" id="chipNet">网络 · —</span>
+        <span class="chip" id="chipSw">SW · —</span>
+        <span class="chip" id="chipMode">模式 · —</span>
+    </div>
+</div>
+
+<div class="stat-grid">
+    <div class="stat">
+        <div class="k">SW 版本</div>
+        <div class="v idle" id="stVersion">—</div>
+    </div>
+    <div class="stat">
+        <div class="k">缓存条目</div>
+        <div class="v idle" id="stEntries">—</div>
+    </div>
+    <div class="stat">
+        <div class="k">存储占用</div>
+        <div class="v idle" id="stUsage">—</div>
+    </div>
+    <div class="stat">
+        <div class="k">可持久化</div>
+        <div class="v idle" id="stPersist">—</div>
+    </div>
+</div>
+
+<div class="section-title">缓存分组</div>
+<div class="card-list" id="cacheList">
+    <div class="row" style="cursor:default;">
+        <div class="body"><div class="sub">读取中…</div></div>
+    </div>
+</div>
+
+<div class="section-title">操作</div>
+<div class="card">
+    <div class="btn-row" style="margin-top:0;">
+        <button class="btn" type="button" id="btnInstall">安装</button>
+        <button class="btn ghost" type="button" id="btnUpdate">检查更新</button>
+    </div>
+    <div class="btn-row">
+        <button class="btn ghost" type="button" id="btnApply" hidden>应用新版本</button>
+        <button class="btn ghost" type="button" id="btnPersist">申请持久化</button>
+    </div>
+    <div class="btn-row">
+        <button class="btn ghost" type="button" id="btnClear" style="color:#ff8f97;">清除全部缓存</button>
+    </div>
+    <div class="tip" id="tip"></div>
+</div>
+
+<div class="section-title">事件日志</div>
+<div class="card">
+    <div class="log" id="log"></div>
+</div>
+
+<div class="footnote">
+    这些调用都走宿主 window.top.__pwaApp，页面本身只负责展示。<br>
+    局域网 IP / http 域名下 Service Worker 不生效，只能用 localhost 或 https。
+</div>
+
+<script>
+    var logEl = document.getElementById('log');
+
+    MpPageLifeCycle.init({
+        onLoad: function () {
+            PAGE.right('刷新', 'mpRightTap');
+            PAGE.log(logEl, '面板已挂载，开始读取状态');
+            refresh();
+            loadStorage();
+        },
+        onShow: function () { refresh(); },
+        onHide: function () { },
+        onDestroy: function () { }
+    });
+
+    function mpRightTap() {
+        PAGE.log(logEl, '手动刷新状态');
+        refresh();
+        PAGE.toast('已刷新');
+    }
+
+    function fmtMB(bytes) {
+        if (!bytes) return '0 MB';
+        var mb = bytes / 1048576;
+        return mb < 1 ? (bytes / 1024).toFixed(0) + ' KB' : mb.toFixed(1) + ' MB';
+    }
+
+    function chip(id, text, style) {
+        var el = document.getElementById(id);
+        el.textContent = text;
+        el.className = 'chip ' + (style || 'off');
+    }
+
+    function refresh() {
+        var s = PAGE.state();
+
+        chip('chipNet', s.online ? '网络 · 在线' : '网络 · 离线', s.online ? 'on' : 'off');
+        chip('chipSw', s.swError ? 'SW · 失败' : (s.swControlled ? 'SW · 已接管' : 'SW · 未接管'),
+            s.swError ? 'off' : (s.swControlled ? 'on' : 'off'));
+        chip('chipMode', s.standalone ? '模式 · 独立窗口' : '模式 · 浏览器', s.standalone ? 'on' : 'off');
+
+        document.getElementById('stVersion').textContent = s.version || '—';
+        document.getElementById('stEntries').textContent = (s.entries || 0) + ' 条';
+
+        var applyBtn = document.getElementById('btnApply');
+        applyBtn.hidden = !s.updateReady;
+
+        var installBtn = document.getElementById('btnInstall');
+        installBtn.textContent = s.installed ? '已安装' : '安装';
+        installBtn.disabled = s.installed;
+
+        var tip = document.getElementById('tip');
+        if (s.swError) {
+            tip.className = 'tip bad';
+            tip.textContent = 'Service Worker 注册失败：' + s.swError;
+        } else if (!s.secure) {
+            tip.className = 'tip';
+            tip.textContent = '当前不是安全上下文，Service Worker 不会注册。请用 localhost 或 https 访问。';
+        } else if (!s.swControlled) {
+            tip.className = 'tip';
+            tip.textContent = 'Service Worker 已注册但还没接管当前页面：刷新一次即可，也可能还在预缓存三个远端库。';
+        } else if (s.updateReady) {
+            tip.className = 'tip';
+            tip.textContent = '检测到新版本已进入 waiting，点“应用新版本”让新 SW 接管并重载页面。';
+        } else {
+            tip.className = 'tip ok';
+            tip.textContent = '缓存已就绪，可以断网后重新打开验证离线。';
+        }
+
+        renderCaches(s.caches);
+    }
+
+    function renderCaches(caches) {
+        var list = document.getElementById('cacheList');
+        if (!caches || !caches.length) {
+            list.innerHTML = '<div class="row" style="cursor:default;"><div class="body"><div class="sub">没有缓存（可能 SW 尚未接管）</div></div></div>';
+            return;
+        }
+        var html = '';
+        caches.forEach(function (item) {
+            var name = typeof item === 'string' ? item : item.name;
+            var count = typeof item === 'object' && item.entries != null ? item.entries : '';
+            var label = name.indexOf('precache') > -1 ? '预缓存（App Shell）'
+                : name.indexOf('runtime') > -1 ? '运行时缓存（远端库）' : '其他缓存';
+            html += '<div class="row" style="cursor:default;">' +
+                '<div class="ico grey">▣</div>' +
+                '<div class="body"><div class="title">' + label + '</div>' +
+                '<div class="sub">' + name + '</div></div>' +
+                '<div class="value">' + (count !== '' ? count + ' 条' : '') + '</div></div>';
+        });
+        list.innerHTML = html;
+    }
+
+    function loadStorage() {
+        if (!navigator.storage || !navigator.storage.estimate) {
+            document.getElementById('stUsage').textContent = '不支持';
+            return;
+        }
+        navigator.storage.estimate().then(function (est) {
+            document.getElementById('stUsage').textContent = fmtMB(est.usage);
+            PAGE.log(logEl, '存储占用 ' + fmtMB(est.usage) + ' / 配额 ' + fmtMB(est.quota));
+        });
+        if (navigator.storage.persisted) {
+            navigator.storage.persisted().then(function (p) {
+                setPersist(p ? '已开启' : '未开启', p ? 'good' : 'idle');
+            });
+        }
+    }
+
+    function setPersist(text, cls) {
+        var el = document.getElementById('stPersist');
+        el.textContent = text;
+        el.className = 'v ' + (cls || 'idle');
+    }
+
+    PAGE.on('#btnInstall', function () {
+        var api = PAGE.host();
+        if (!api) { PAGE.toast('宿主不可用'); return; }
+        api.install().then(function (r) {
+            PAGE.log(logEl, 'install → ' + JSON.stringify(r));
+            PAGE.toast(r.ok ? '安装已开始' : (r.reason === 'installed' ? '已安装' : '安装不可用'));
+            refresh();
+        });
+    });
+
+    PAGE.on('#btnUpdate', function () {
+        var api = PAGE.host();
+        if (!api) { PAGE.toast('宿主不可用'); return; }
+        PAGE.toast('检查中…');
+        api.checkUpdate().then(function (r) {
+            PAGE.log(logEl, 'checkUpdate → ' + r);
+            PAGE.toast(r === 'ready' ? '发现新版本' : (r === 'latest' ? '已是最新版本' : '检查失败'));
+            refresh();
+        });
+    });
+
+    PAGE.on('#btnApply', function () {
+        var api = PAGE.host();
+        if (!api) return;
+        PAGE.log(logEl, 'applyUpdate → SKIP_WAITING');
+        api.applyUpdate();
+    });
+
+    PAGE.on('#btnPersist', function () {
+        var api = PAGE.host();
+        if (!api) { PAGE.toast('宿主不可用'); return; }
+        api.requestPersist().then(function (granted) {
+            PAGE.log(logEl, 'persist() → ' + granted);
+            setPersist(granted ? '已开启' : '未授权', granted ? 'good' : 'warn');
+            PAGE.toast(granted ? '已获得持久化存储' : '浏览器未授权（可能已静默持久化）');
+        });
+    });
+
+    PAGE.on('#btnClear', function () {
+        var api = PAGE.host();
+        if (!api) { PAGE.toast('宿主不可用'); return; }
+        PAGE.log(logEl, 'clearCaches → 即将重载');
+        PAGE.toast('正在清空缓存…');
+        api.clearCaches();
+    });
+
+    var host = PAGE.host();
+    if (host) host.subscribe(function (s) {
+        refresh();
+        if (s.entries && !logEl.dataset.notedEntries) {
+            logEl.dataset.notedEntries = '1';
+            PAGE.log(logEl, 'SW 回报缓存共 ' + s.entries + ' 条');
+        }
+    });
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+    refresh();
+</script>
+</body>
+</html>

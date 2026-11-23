@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>详情</title>
+    <link rel="stylesheet" href="./page.css">
+    <script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+    <script src="./page.js"></script>
+    <style>
+        .points { margin: 0; padding: 0; list-style: none; }
+        .points li {
+            display: flex;
+            gap: 9px;
+            padding: 9px 0;
+            border-bottom: .5px solid var(--border);
+            font-size: 13.5px;
+            color: #d6d6df;
+            line-height: 1.55;
+        }
+        .points li:last-child { border-bottom: none; }
+        .points li::before {
+            content: "";
+            flex: 0 0 auto;
+            width: 6px;
+            height: 6px;
+            margin-top: 8px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #ff6a3d, #ff3d81);
+        }
+        .url {
+            margin-top: 10px;
+            padding: 9px 11px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, .04);
+            border: .5px solid var(--border);
+            color: #9c9caa;
+            font: 11.5px/1.5 "SF Mono", ui-monospace, Menlo, monospace;
+            word-break: break-all;
+        }
+    </style>
+</head>
+<body>
+
+<div class="hero" id="hero">
+    <div class="eyebrow" id="tag">Detail</div>
+    <h1 id="name">页面详情</h1>
+    <p id="desc">等待 onLoad 数据…</p>
+</div>
+
+<div class="card">
+    <div class="section-title" style="margin:0 0 4px;">要点</div>
+    <ul class="points" id="points"></ul>
+    <div class="url" id="url"></div>
+</div>
+
+<div class="section-title">生命周期</div>
+<div class="card">
+    <div class="log" id="log"></div>
+    <div class="tiny" style="margin-top:8px;">onLoad 只派发一次，onShow 每次显示都会来（含从子页返回）。</div>
+</div>
+
+<div class="btn-row">
+    <button class="btn ghost" type="button" id="btnBack">返回上一页</button>
+    <button class="btn" type="button" id="btnPush">再压一层</button>
+</div>
+
+<div class="footnote">边缘右滑也能返回：手势区默认屏幕左侧 64px。</div>
+
+<script>
+    var logEl = document.getElementById('log');
+    var depth = 1;
+    var currentData = null;
+
+    MpPageLifeCycle.init({
+        onLoad: function (data) {
+            currentData = data || {};
+            render(currentData, 'onLoad');
+            PAGE.right('返回', 'mpRightTap');
+        },
+        onShow: function (data, stackLength) {
+            depth = stackLength || depth;
+            PAGE.log(logEl, 'onShow  栈深 ' + depth + (data && data.isFirstShow ? '（首次显示）' : ''));
+        },
+        onHide: function (data) {
+            PAGE.log(logEl, 'onHide  → ' + ((data && data.to) || '子页面'));
+        },
+        onDestroy: function () {
+            PAGE.log(logEl, 'onDestroy');
+        }
+    });
+
+    function mpRightTap() {
+        MpBack();
+    }
+
+    function render(data, source) {
+        var name = data.name || data.payload || '页面详情';
+        document.getElementById('name').textContent = name;
+        document.getElementById('tag').textContent = data.tag || 'Detail · push 页面';
+        document.getElementById('desc').textContent = data.desc ||
+            '这个页面由 MpNavigateTo 压入，TabBar 自动隐藏，导航栏标题、返回箭头、右滑返回都由路由层接管。';
+        var urlEl = document.getElementById('url');
+        if (data.url) {
+            urlEl.hidden = false;
+            urlEl.textContent = '来源：' + data.url;
+        } else {
+            urlEl.hidden = true;
+            urlEl.textContent = '';
+        }
+
+        var list = document.getElementById('points');
+        list.innerHTML = '';
+        var points = data.points || [
+            'onLoad(data) 拿到上一个页面传下来的对象',
+            '导航栏标题由 navigateTo 的第二个参数决定',
+            '子页面栈深 > 1，宿主会自动隐藏 TabBar'
+        ];
+        points.forEach(function (text) {
+            var li = document.createElement('li');
+            li.textContent = text;
+            list.appendChild(li);
+        });
+
+        PAGE.log(logEl, source + '  data = ' + JSON.stringify(data).slice(0, 160));
+        try { MpSetNavTitle(name.length > 8 ? name.slice(0, 8) + '…' : name); } catch (e) { }
+    }
+
+    PAGE.on('#btnBack', function () { MpBack(); });
+
+    PAGE.on('#btnPush', function () {
+        var count = (window.__pushCount = (window.__pushCount || 1) + 1);
+        MpNavigateTo('./pages/detail.html', '第 ' + count + ' 层', {
+            name: '第 ' + count + ' 层页面',
+            tag: 'Stack · ' + count,
+            desc: '每点一次就会再压入一个 iframe 页面，返回时逐层 pop，标题与按钮状态也跟着回放。',
+            points: [
+                '当前栈深：' + (depth + 1),
+                '父页面会收到 onHide',
+                '返回时本页收到 onHide + onDestroy'
+            ]
+        });
+    });
+</script>
+</body>
+</html>
