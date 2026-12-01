@@ -50,9 +50,6 @@ class MpPageRouter {
             this.config.loading = { ...this.config.loading, ...options.loading };
         }
 
-        // 新增：所属 tab 标识，用于把页面栈持久化到 sessionStorage（刷新恢复）
-        this.tabKey = options.tabKey || 'home';
-
         this.loadingEl = null;
         // 新增：加载动画检测定时器
         this.loadingCheckTimer = null;
@@ -132,6 +129,7 @@ class MpPageRouter {
                 width: 100% !important;
                 height: 100% !important;
                 border: 0 !important;
+                background: transparent !important;
                 transform: none !important;
                 display: block !important;
                 visibility: visible !important;
@@ -783,38 +781,7 @@ class MpPageRouter {
     }
 
     init() {
-        // 刷新恢复：先快照要重放的栈（navigateTo 会覆盖 session，故提前读）
-        let restoreArr = null;
-        try {
-            const r = sessionStorage.getItem('router:' + this.tabKey);
-            if (r) { const a = JSON.parse(r); if (Array.isArray(a) && a.length > 1) restoreArr = a; }
-        } catch (e) {}
         this.navigateTo(this.config.rootPath, this.config.rootTitle, {}, true);
-        if (restoreArr) this._replay(restoreArr);
-    }
-
-    // 刷新后按 sessionStorage 记录的栈重放子页面（带 push 动画）
-    _replay(arr) {
-        let i = 1;
-        const step = () => {
-            if (i >= arr.length) { this._persist(); return; }
-            const p = arr[i++];
-            this.navigateTo(p.path, p.title, p.data || {}, false);
-            const wait = () => {
-                if (this.isNavigating || this._animating) { setTimeout(wait, 60); }
-                else { setTimeout(step, 90); }
-            };
-            setTimeout(wait, 110);
-        };
-        setTimeout(step, 350);
-    }
-
-    // 把当前页面栈写入 sessionStorage（同源下子 iframe 共享父页 sessionStorage）
-    _persist() {
-        try {
-            const arr = this.pageStack.map((p) => ({ path: p.path, title: p.title, data: p.data || {} }));
-            sessionStorage.setItem('router:' + this.tabKey, JSON.stringify(arr));
-        } catch (e) {}
     }
 
     bindEvents() {
@@ -887,7 +854,6 @@ class MpPageRouter {
         const pageInfo = { path, iframe, title, data, wrap };
         this.pageStack.push(pageInfo);
         this.currentPage = pageInfo;
-        this._persist();   // 持久化页面栈，供刷新恢复
 
         // 5. 更新导航栏（立即执行）
         if (isInitial) {
@@ -968,7 +934,6 @@ class MpPageRouter {
         }
 
         this.currentPage = prev;
-        this._persist();   // 持久化页面栈，供刷新恢复
         this._titleCrossfadeTo(prev.title);
         this._buttonsCrossfadeTo(prev);       // 返回时当前按钮淡出，落定后换成上一页按钮
         this.setBackBtnVisible(this.pageStack.length > 1);
@@ -1023,7 +988,6 @@ class MpPageRouter {
 
         this.pageStack = [home];
         this.currentPage = home;
-        this._persist();   // 持久化页面栈，供刷新恢复
         this._titleCrossfadeTo(home.title);
         this._buttonsCrossfadeTo(home);        // 回根时当前按钮淡出，落定后换成首页按钮
         this.setBackBtnVisible(false);
