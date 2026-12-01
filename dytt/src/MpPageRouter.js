@@ -118,7 +118,6 @@ class MpPageRouter {
                 display: block !important;
                 transform: translate3d(100%, 0, 0);   /* 默认在屏幕右侧外 */
                 will-change: transform;
-                background: #fff;
             }
             .page-wrap.initial { transform: translate3d(0, 0, 0) !important; }  /* 根页面不滑动入场 */
             /* 关键：强制覆盖宿主页可能遗留的 .page-iframe { transform: translateX(100%) / display:none } 等规则，
@@ -647,6 +646,18 @@ class MpPageRouter {
             return false;
         }
     }
+    setTabbarSelectIndex(index) {
+        try {
+            if (!window.parent) return false;
+            if (typeof window.parent.setTabbarSelectIndex !== 'function') return false;
+            this.goHome();
+            window.parent.setTabbarSelectIndex(index);
+            return true;
+        } catch (error) {
+            console.error('setTabbarSelectIndex', error.message);
+            return false;
+        }
+    }
 
     setPageBgColor(iframeElement) {
         function setIFrameColor(iframe) {
@@ -666,7 +677,8 @@ class MpPageRouter {
                 bgColor = bodyStyle.backgroundColor;
             }
             if (isTransparent(bgColor)) {
-                bgColor = '#ffffff';
+                //bgColor = '#ffffff';
+                return;
             }
 
             iframe.style.backgroundColor = bgColor;
@@ -776,6 +788,7 @@ class MpPageRouter {
         window.pageSetNavBarHidden = (hidden) => this.setNavBarHidden(hidden);
         window.pageSetNavRightBar = (html) => this.setPageRightBar(html);
         window.pageSetNavLeftBar = (html) => this.setPageLeftBar(html);
+        window.pageSetTabbarSelectIndex = (index) => this.setTabbarSelectIndex(index);
 
         window.currentWindow = () => this.currentWindow();
     }
@@ -1130,10 +1143,7 @@ class MpPageRouter {
     sendPageMessage(iframe, message) {
         if (!iframe || !iframe.contentWindow || iframe.dataset.loaded !== 'true') return;
         try {
-            // 注意：导航控制器可能是 srcdoc 注入的 iframe（其 location.origin 为 "null"），
-            // 若按 window.location.origin 作为 targetOrigin 会导致子页面收不到生命周期消息。
-            // 子页面 MpPageLifeCycle 默认 relaxOriginCheck=true 不校验来源，故统一发 '*'。
-            iframe.contentWindow.postMessage(message, '*');
+            iframe.contentWindow.postMessage(message, "*");
         } catch (e) {
             console.warn(`生命周期消息发送失败：${e.message}`, message);
         }
@@ -1217,6 +1227,8 @@ window.MpPageRouter = MpPageRouter;
         window.MpNavigateTo = window.parent.pageNavigateTo || (() => console.warn('⚠️ MpNavigateTo 方法未挂载'));
         window.MpBack = window.parent.pageGoBack || (() => console.warn('⚠️ MpBack 方法未挂载'));
         window.MpGoHome = window.parent.pageGoHome || (() => console.warn('⚠️ MpGoHome 方法未挂载'));
+        window.MpSetTabbarSelectIndex = window.parent.pageSetTabbarSelectIndex || (() => console.warn('⚠️ MpSetTabbarSelectIndex 方法未挂载'));
+
     }
     window.MpPageLifeCycle = { init };
 })(window);
