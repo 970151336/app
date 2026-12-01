@@ -59,7 +59,7 @@
 (function () {
     'use strict';
     var $ = function (s) { return document.querySelector(s); };
-    var item = null, currentEp = 1, video = null;
+    var item = null, currentEp = 1, video = null, playRecorded = false;
 
     function esc(s) { return WLM.esc(s); }
 
@@ -89,15 +89,23 @@
         $('#episodeStrip').innerHTML = html;
     }
 
+    function moreItems() {
+        return (window.WLM_DATA || []).filter(function (it) {
+            return it['cgtv@id'] !== item['cgtv@id'];
+        });
+    }
     function renderMore() {
-        var items = WLM.cached('detail.more', item['cgtv@id'], 6);
+        var items = WLM.cached('detail.more', item['cgtv@id'], 6).filter(function (it) {
+            return it['cgtv@id'] !== item['cgtv@id'];
+        });
+        if (!items.length) items = moreItems().slice(0, 6);
         $('#moreGrid').innerHTML = items.map(WLMUI.posterCard).join('');
     }
 
     function play(ep) {
         currentEp = ep;
-        // iOS：首次访问播放器时把本剧写入 wlm.play.key（我的观影）
-        WLM.record('play', item);
+        // iOS：首次访问播放器时把本剧写入 wlm.play.key（我的观影），切集不重复写入
+        if (!playRecorded) { WLM.record('play', item); playRecorded = true; }
         renderEpisodes();
         if (!video) {
             video = document.createElement('video');
@@ -164,7 +172,10 @@
     });
     $('#refreshMore').addEventListener('click', function () {
         // iOS WLMDetailMoreCell 的“换一换”：重新随机 6 条
-        var items = WLM.refreshCache('detail.more', item['cgtv@id'], 6);
+        var items = WLM.refreshCache('detail.more', item['cgtv@id'], 6).filter(function (it) {
+            return it['cgtv@id'] !== item['cgtv@id'];
+        });
+        if (!items.length) items = moreItems().slice(0, 6);
         $('#moreGrid').innerHTML = items.map(WLMUI.posterCard).join('');
         WLM.toast('已换一批');
     });

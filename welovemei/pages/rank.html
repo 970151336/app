@@ -40,6 +40,7 @@
     WLM.navInit({
         onLoad: function (data) {
             if (data && data.tag != null) selected = +data.tag;
+            if (typeof MpSetNavTitle === 'function') MpSetNavTitle(TABS[selected]);
             render();
         }
     });

@@ -61,6 +61,17 @@
             }
             return count >= arr.length ? arr : arr.slice(0, count);
         },
+        /** 关键字搜索：命中片名 / 演员 / 标签 / 类型 / 简介（修复原生版"搜索仅展示随机数据"的问题） */
+        searchItems: function (q) {
+            q = String(q == null ? '' : q).trim().toLowerCase();
+            if (!q) return [];
+            return (w.WLM_DATA || []).filter(function (x) {
+                var fields = [x['cgtv@name'], x['cgtv@actor'], x['cgtv@tag'], x['cgtv@tag1'],
+                    x['cgtv@tag2'], x['cgtv@typeName'], x['cgtv@year'], x['cgtv@content']];
+                return fields.some(function (f) { return String(f == null ? '' : f).toLowerCase().indexOf(q) >= 0; });
+            });
+        },
+
         /** 同一标签下的数据做页面内缓存（对应 OC 里各控制器的 xxxDict） */
         cacheStore: {},
         cached: function (scope, tag, count) {
@@ -92,6 +103,18 @@
         },
         param: function (name) {
             return new URLSearchParams(w.location.search).get(name);
+        },
+
+        /**
+         * App 内导航：MpNavigateTo 相对宿主 index.html（APP_BASE）解析，
+         * 因此必须始终传 './pages/xxx.html'，否则会加载成站点根目录的页面而 404。
+         */
+        appPath: function (name) { return './pages/' + name; },
+
+        /** 浏览器直开时的回退路径：相对当前文档解析 */
+        pagePath: function (name) {
+            var here = w.location.pathname || '';
+            return (/(\/pages\/|^pages\/)/.test(here) ? './' : './pages/') + name;
         },
 
         toast: function (text) {
@@ -136,11 +159,11 @@
         goDetail: function (item) {
             if (!item) return;
             var id = idOf(item);
-            var path = './pages/detail.html?id=' + encodeURIComponent(id);
+            var query = '?id=' + encodeURIComponent(id);
             if (typeof w.MpNavigateTo === 'function') {
-                w.MpNavigateTo(path, item['cgtv@name'] || '详情', { id: id });
+                w.MpNavigateTo(this.appPath('detail.html') + query, item['cgtv@name'] || '详情', { id: id });
             } else {
-                w.location.href = path;
+                w.location.href = this.pagePath('detail.html') + query;
             }
         },
 
@@ -149,11 +172,10 @@
             var q = '?title=' + encodeURIComponent(title || '列表') + '&kind=' + encodeURIComponent(kind || '');
             if (extra && extra.group != null) q += '&group=' + encodeURIComponent(extra.group);
             if (extra && extra.q != null) q += '&q=' + encodeURIComponent(extra.q);
-            var path = './pages/list.html' + q;
             if (typeof w.MpNavigateTo === 'function') {
-                w.MpNavigateTo(path, title || '列表', { kind: kind });
+                w.MpNavigateTo(this.appPath('list.html') + q, title || '列表', { kind: kind });
             } else {
-                w.location.href = path;
+                w.location.href = this.pagePath('list.html') + q;
             }
         },
 

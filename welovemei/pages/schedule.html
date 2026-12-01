@@ -8,7 +8,14 @@
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
 <link rel="stylesheet" href="../css/app.css">
 <style>
-    .date-strip { position: sticky; top: 0; z-index: 20; box-shadow: 0 .5px 0 var(--line); }
+    body { background-image: none; }
+    .date-strip {
+        position: sticky; top: calc(44px + var(--safe-top)); z-index: 20;
+        box-shadow: 0 2px 12px rgba(31,36,48,.06);
+        -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    }
+    #scheduleList { padding-top: 12px; }
+    .list-row { background: #fff; border-radius: 12px; margin: 0 12px 10px; border-bottom: 0; box-shadow: var(--shadow-sm); }
 </style>
 </head>
 <body>
@@ -39,8 +46,14 @@
             return '<div class="date-cell' + (i === selected ? ' on' : '') + '" data-i="' + i + '">' +
                 '<span>' + d.week + '</span><span class="d">' + d.date + '</span></div>';
         }).join('');
-        var on = document.querySelector('.date-cell.on');
-        if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+        // 只滚动日期条自身，避免 scrollIntoView 连带滚动页面
+        var bar = document.getElementById('dateStrip');
+        var on = bar.querySelector('.date-cell.on');
+        if (on) {
+            var barRect = bar.getBoundingClientRect();
+            var onRect = on.getBoundingClientRect();
+            bar.scrollLeft += (onRect.left + onRect.width / 2) - (barRect.left + barRect.width / 2);
+        }
     }
     function renderList() {
         var tag = dates[selected].date;

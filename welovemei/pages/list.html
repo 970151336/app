@@ -20,6 +20,8 @@
     function load() {
         var kind = WLM.param('kind') || '';
         var group = WLM.param('group');
+        var q = WLM.param('q') || '';
+        var title = WLM.param('title') || '列表';
         var items;
         if (['collect', 'play', 'share', 'love'].indexOf(kind) >= 0) {
             items = WLM.getList(kind); // iOS：NSUserDefaults 中读取的数组，可能为空
@@ -27,15 +29,20 @@
             items = WLM.cached('playlist.list', group, GROUPS[+group] || 20);
         } else if (kind === 'new') {
             items = WLM.cached('list.new', 'new', 30); // “查看更多”进入时加载 30 条
+        } else if (q) {
+            items = WLM.searchItems(q); // 真实关键字过滤，不再展示随机数据
         } else {
-            items = WLM.cached('list.search', 'default', 30); // 搜索页沿用原生版逻辑：展示随机 30 条
+            items = WLM.cached('list.search', 'default', 30);
         }
         document.getElementById('listGrid').innerHTML = items.length
             ? items.map(WLMUI.posterCard).join('')
-            : '<div class="empty" style="grid-column:1/-1">暂无内容</div>';
+            : '<div class="empty" style="grid-column:1/-1">' +
+              '<div style="font-size:38px;margin-bottom:10px">🔎</div>' +
+              (q ? '没有找到与「' + WLM.esc(q) + '」相关的内容' : '暂无内容，快去发现好剧吧') + '</div>';
+        document.title = title;
     }
     WLMUI.bindDetailClicks(document.body);
-    WLM.navInit({ onLoad: load, onShow: load });
+    WLM.navInit({ onLoad: load });
 })();
 </script>
 </body>

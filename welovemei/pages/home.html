@@ -86,8 +86,14 @@
         $('#typeScroll').innerHTML = TYPES.map(function (t, i) {
             return '<div class="type-item' + (i === typeIndex ? ' on' : '') + '" data-i="' + i + '">' + t + '</div>';
         }).join('');
-        var on = $('#typeScroll .on');
-        if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+        // 只滚动标签条自身：scrollIntoView 会连带滚动页面导致顶部左右被裁切
+        var bar = $('#typeScroll');
+        var on = bar.querySelector('.on');
+        if (on) {
+            var barRect = bar.getBoundingClientRect();
+            var onRect = on.getBoundingClientRect();
+            bar.scrollLeft += (onRect.left + onRect.width / 2) - (barRect.left + barRect.width / 2);
+        }
     }
     $('#typeScroll').addEventListener('click', function (e) {
         var el = e.target.closest('.type-item');
@@ -148,8 +154,9 @@
 
     $('#rankTabs').addEventListener('click', function (e) {
         if (e.target.closest('#rankMore')) {
-            if (typeof MpNavigateTo === 'function') MpNavigateTo('./pages/rank.html?tag=' + rankIndex, RANKS[rankIndex], { tag: rankIndex });
-            else location.href = './rank.html?tag=' + rankIndex;
+            var rankQuery = '?tag=' + rankIndex;
+            if (typeof MpNavigateTo === 'function') MpNavigateTo(WLM.appPath('rank.html') + rankQuery, RANKS[rankIndex], { tag: rankIndex });
+            else location.href = WLM.pagePath('rank.html') + rankQuery;
             return;
         }
         var b = e.target.closest('button[data-i]');
@@ -167,8 +174,8 @@
         var tab = e.target.closest('[data-tab]');
         if (tab) { WLM.switchTab(+tab.dataset.tab); return; }
         if (e.target.closest('[data-action="rank"]')) {
-            if (typeof MpNavigateTo === 'function') MpNavigateTo('./pages/rank.html', '排行榜', {});
-            else location.href = './rank.html';
+            if (typeof MpNavigateTo === 'function') MpNavigateTo(WLM.appPath('rank.html'), '排行榜', {});
+            else location.href = WLM.pagePath('rank.html');
         }
     });
     $('#carousel').addEventListener('click', function (e) {
