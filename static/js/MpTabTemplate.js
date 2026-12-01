@@ -169,7 +169,7 @@
             };
             const navTemplateUrl = window.STATIC_URL
                 ? window.STATIC_URL + '/js/MPNavTemplate.js?v='+window.MPNavTemplateVersion
-                : 'http://129.204.117.172/static/js/MPNavTemplate.js';
+                : 'https://970151336.github.io/app/static/js/MPNavTemplate.js';
             console.log(navTemplateUrl);
             var APP_BASE = cfg.BASE || new URL('./', location.href).href;
             var NAV_URL = cfg.NAV_TEMPLATE_URL || navTemplateUrl;
@@ -203,7 +203,7 @@
             if (CLOSE_FROM_URL == true){
                 const mpKitUrl = window.STATIC_URL
                     ? window.STATIC_URL + '/js/MpKit-1.1.js?v='+window.MpKitVersion
-                    : 'http://129.204.117.172/static/js/MpKit-1.1.js';
+                    : 'https://970151336.github.io/app/static/js/MpKit-1.1.js';
                 console.log(mpKitUrl);
                 const s = document.createElement('script');
                 s.src = mpKitUrl;

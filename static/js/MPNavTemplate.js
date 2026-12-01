@@ -33,7 +33,7 @@
         console.log(cfg);
         const pageRouterUrl = window.STATIC_URL
             ? window.STATIC_URL + '/js/MpPageRouter.js?v='+window.MpPageRouterVersion
-            : 'http://129.204.117.172/static/js/MpPageRouter.js';
+            : 'https://970151336.github.io/app/static/js/MpPageRouter.js';
         console.log(pageRouterUrl);
 
         const theme = Object.assign({
