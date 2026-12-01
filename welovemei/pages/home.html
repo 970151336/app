@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>首页</title>
+<script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+<script src="http://129.204.117.172/static/js/MpKit-1.1.js"></script>
+<script src="http://129.204.117.172/static/js/MpToast.js"></script>
+<link rel="stylesheet" href="../css/app.css">
+</head>
+<body class="home-page">
+
+<div class="home-top">
+    <div class="search-wrap">
+        <div class="search-box">
+            <span>🔍</span>
+            <input id="searchInput" type="search" placeholder="星期三" confirm-type="search">
+        </div>
+        <div class="top-btns">
+            <button class="top-btn" id="collectBtn" title="我的收藏"><img src="../assets/collect.png"></button>
+            <button class="top-btn" id="recentBtn" title="我的观影"><img src="../assets/recent.png"></button>
+        </div>
+    </div>
+    <div class="type-scroll" id="typeScroll"></div>
+</div>
+
+<div class="section carousel-section">
+    <div class="carousel" id="carousel">
+        <div class="carousel-track" id="carouselTrack"></div>
+        <div class="dots" id="carouselDots"></div>
+    </div>
+</div>
+
+<div class="section quick-section">
+    <div class="quick-row">
+        <div class="quick-item" data-tab="2"><img src="../assets/quick-category.png"><span>全部分类</span></div>
+        <div class="quick-item" data-action="rank"><img src="../assets/quick-rank.png"><span>排行榜</span></div>
+        <div class="quick-item" data-tab="1"><img src="../assets/quick-playlist.png"><span>片单广场</span></div>
+        <div class="quick-item" data-tab="3"><img src="../assets/quick-schedule.png"><span>排期表</span></div>
+    </div>
+</div>
+
+<div class="section vod-section" id="vodSection"></div>
+
+<div class="section rank-section">
+    <div class="rank-tabs" id="rankTabs"></div>
+    <div class="rank-cards" id="rankList"></div>
+</div>
+
+<div class="section ju-section">
+    <div class="section-head"><div class="section-title">近期开播新剧</div></div>
+    <div class="poster-grid" id="juGrid"></div>
+    <div class="ju-actions">
+        <button id="refreshJu">⟳ 换一批</button>
+        <button id="moreJu">查看更多 ›</button>
+    </div>
+</div>
+
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script>
+(function () {
+    'use strict';
+    var $ = function (s) { return document.querySelector(s); };
+    var TYPES = ['精选', '上新', '火爆', '回播', '剧情', '怀旧', '嫌疑', '感人', '悲情'];
+    var RANKS = ['热播榜', '热搜榜', '期待榜', '冷门佳作榜'];
+    var typeIndex = 0, rankIndex = 0, carouselIndex = 0, carouselTimer = null;
+
+    // 与原生 storyboard 保持一致：搜索栏占位符固定为“星期三”
+    document.getElementById('searchInput').placeholder = '星期三';
+
+    // 与 iOS 一致：搜索按钮 push 列表页，标题为搜索词（原生版不真正过滤数据）
+    $('#searchInput').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' || e.keyCode === 13) {
+            var q = this.value.trim();
+            WLM.goList(q || '搜索', '', { q: q });
+            this.blur();
+        }
+    });
+    $('#collectBtn').addEventListener('click', function () { WLM.goList('我的收藏', 'collect'); });
+    $('#recentBtn').addEventListener('click', function () { WLM.goList('我的观影', 'play'); });
+
+    function renderTypes() {
+        $('#typeScroll').innerHTML = TYPES.map(function (t, i) {
+            return '<div class="type-item' + (i === typeIndex ? ' on' : '') + '" data-i="' + i + '">' + t + '</div>';
+        }).join('');
+        var on = $('#typeScroll .on');
+        if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+    $('#typeScroll').addEventListener('click', function (e) {
+        var el = e.target.closest('.type-item');
+        if (!el) return;
+        typeIndex = +el.dataset.i;
+        renderTypes();
+        renderAll(); // 与 iOS 一致：切换类型后 4 个区块都按当前 tag 取数据
+    });
+
+    function renderCarousel() {
+        var items = WLM.cached('home.carousel', TYPES[typeIndex], 5);
+        $('#carouselTrack').innerHTML = items.map(function (it) {
+            return '<div class="carousel-slide" data-id="' + WLM.esc(it['cgtv@id']) + '">' +
+                '<img src="' + WLM.esc(it['cgtv@pic']) + '" alt=""><div class="fade"></div>' +
+                '<div class="cap">' + WLM.esc(it['cgtv@name']) + '</div></div>';
+        }).join('');
+        $('#carouselDots').innerHTML = items.map(function (_, i) {
+            return '<span class="dot' + (i === 0 ? ' on' : '') + '"></span>';
+        }).join('');
+        carouselIndex = 0;
+        applySlide();
+        clearInterval(carouselTimer);
+        if (items.length > 1) carouselTimer = setInterval(function () {
+            carouselIndex = (carouselIndex + 1) % items.length;
+            applySlide();
+        }, 3000); // iOS WLMCarouselView 自动轮播间隔 3 秒
+    }
+    function applySlide() {
+        $('#carouselTrack').style.transform = 'translateX(-' + (carouselIndex * 100) + '%)';
+        Array.prototype.forEach.call($('#carouselDots').children, function (d, i) {
+            d.classList.toggle('on', i === carouselIndex);
+        });
+    }
+
+    function renderVod() {
+        var items = WLM.cached('home.list', TYPES[typeIndex], 4);
+        $('#vodSection').innerHTML = '<div class="vod-grid">' + items.map(WLMUI.vodCard).join('') + '</div>';
+    }
+    function renderRank() {
+        // 原生 WLMRankView：4 个标签按钮 + 右侧 chevron，下面是 102x181 的横滑卡片
+        $('#rankTabs').innerHTML = RANKS.map(function (t, i) {
+            return '<button class="' + (i === rankIndex ? 'on' : '') + '" data-i="' + i + '">' + t + '</button>';
+        }).join('') + '<button class="rank-more" id="rankMore" title="更多">›</button>';
+        var items = WLM.cached('home.rank', TYPES[typeIndex] + '|' + rankIndex, 5);
+        $('#rankList').innerHTML = items.map(WLMUI.rankCard).join('');
+    }
+    function renderJu() {
+        var items = WLM.cached('home.ju', TYPES[typeIndex], 9);
+        $('#juGrid').innerHTML = items.map(WLMUI.posterCard).join('');
+    }
+    function renderAll() {
+        renderTypes();
+        renderCarousel();
+        renderVod();
+        renderRank();
+        renderJu();
+    }
+
+    $('#rankTabs').addEventListener('click', function (e) {
+        if (e.target.closest('#rankMore')) {
+            if (typeof MpNavigateTo === 'function') MpNavigateTo('./pages/rank.html?tag=' + rankIndex, RANKS[rankIndex], { tag: rankIndex });
+            else location.href = './rank.html?tag=' + rankIndex;
+            return;
+        }
+        var b = e.target.closest('button[data-i]');
+        if (!b) return;
+        rankIndex = +b.dataset.i;
+        renderRank(); // 原生 tagClick：切换榜单时重新随机取 5 条
+    });
+    $('#refreshJu').addEventListener('click', function () {
+        WLM.refreshCache('home.ju', TYPES[typeIndex], 9); // iOS WLMNewJuView 的“换一批”
+        renderJu();
+        WLM.toast('已换一批');
+    });
+    $('#moreJu').addEventListener('click', function () { WLM.goList('近期开播新剧', 'new'); });
+    document.querySelector('.quick-row').addEventListener('click', function (e) {
+        var tab = e.target.closest('[data-tab]');
+        if (tab) { WLM.switchTab(+tab.dataset.tab); return; }
+        if (e.target.closest('[data-action="rank"]')) {
+            if (typeof MpNavigateTo === 'function') MpNavigateTo('./pages/rank.html', '排行榜', {});
+            else location.href = './rank.html';
+        }
+    });
+    $('#carousel').addEventListener('click', function (e) {
+        var el = e.target.closest('[data-id]');
+        if (!el) return;
+        var item = WLM.byId(el.dataset.id);
+        if (item) WLM.goDetail(item);
+    });
+    WLMUI.bindDetailClicks(document.body);
+
+    WLM.navInit({
+        onLoad: function () { renderAll(); },
+        onShow: function () {
+            // iOS 首页 viewWillAppear 隐藏系统导航栏；离开时恢复
+            if (typeof MpSetNavBarHidden === 'function') MpSetNavBarHidden(true);
+        },
+        onHide: function () {
+            if (typeof MpSetNavBarHidden === 'function') MpSetNavBarHidden(false);
+        }
+    });
+    if (typeof MpSetNavBarHidden === 'function') MpSetNavBarHidden(true);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>我的</title>
+<script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+<script src="http://129.204.117.172/static/js/MpKit-1.1.js"></script>
+<link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+<div class="my-header">
+    <img class="avatar" src="../assets/nav-bg.jpg" alt="头像">
+    <div class="nick">welovemei</div>
+</div>
+
+<div class="my-shortcuts">
+    <div class="s" data-kind="collect"><img src="../assets/collect.png">收藏</div>
+    <div class="s" data-kind="share"><img src="../assets/share.png">分享</div>
+    <div class="s" data-kind="play"><img src="../assets/love.png">观影</div>
+    <div class="s" data-kind="love"><img src="../assets/loved.png">喜欢</div>
+</div>
+
+<div id="settings"></div>
+
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script>
+(function () {
+    var SHORTCUT_TITLES = { collect: '我的收藏', share: '我的分享', play: '我的观影', love: '我的喜欢' };
+    var GROUPS = [
+        ['蜂窝播放', '清理缓存', '帮助反馈'],
+        ['用户协议', '隐私政策', '关于我们']
+    ];
+    var URLS = {
+        '帮助反馈': 'https://itunes.apple.com/cn/app/idxxxx?mt=8&action=write-review',
+        '用户协议': 'https://docs.qq.com/doc/DUkdjSVBVeW9zeW5u',
+        '隐私政策': 'https://docs.qq.com/doc/DUmVOckJBUEZMaEhF',
+        '关于我们': 'https://docs.qq.com/doc/DUmtVZUtSWEZKcFlQ'
+    };
+    function renderSettings() {
+        document.getElementById('settings').innerHTML = GROUPS.map(function (group, gi) {
+            return '<div class="group">' + group.map(function (title, ri) {
+                var extra = '';
+                if (gi === 0 && ri === 0) extra = '<div class="switch' + (WLM.getForbid() ? '' : ' on') + '" data-act="switch"></div>';
+                if (gi === 0 && ri === 1) extra = '<span class="size-label" id="cacheSize">' + WLM.esc(WLM.getCacheSize()) + '</span>';
+                return '<div class="list-row" data-g="' + gi + '" data-r="' + ri + '">' +
+                    '<div class="body"><div class="t">' + title + '</div></div>' + extra +
+                    (extra ? '' : '<span class="accessory chevron">›</span>') + '</div>';
+            }).join('') + '</div>';
+        }).join('');
+    }
+    document.querySelector('.my-shortcuts').addEventListener('click', function (e) {
+        var s = e.target.closest('[data-kind]');
+        if (!s) return;
+        WLM.goList(SHORTCUT_TITLES[s.dataset.kind], s.dataset.kind);
+    });
+    document.getElementById('settings').addEventListener('click', function (e) {
+        var row = e.target.closest('.list-row');
+        if (!row) return;
+        var g = +row.dataset.g, r = +row.dataset.r;
+        if (g === 0 && r === 0) {
+            var next = !WLM.getForbid();
+            WLM.setForbid(next);
+            var sw = row.querySelector('.switch');
+            if (sw) sw.classList.toggle('on', !next);
+            WLM.toast(next ? '已关闭蜂窝播放' : '已开启蜂窝播放');
+            return;
+        }
+        if (g === 0 && r === 1) {
+            WLM.clearCache();
+            var label = document.getElementById('cacheSize');
+            if (label) label.textContent = '0.00MB';
+            WLM.toast('缓存已清理');
+            return;
+        }
+        var title = GROUPS[g][r];
+        if (URLS[title]) WLM.openUrl(URLS[title]);
+    });
+    WLM.navInit({
+        onLoad: renderSettings,
+        onShow: function () {
+            // 与首页一致：本页使用自定义头部，隐藏系统导航栏；离开时恢复
+            if (typeof MpSetNavBarHidden === 'function') MpSetNavBarHidden(true);
+        },
+        onHide: function () {
+            if (typeof MpSetNavBarHidden === 'function') MpSetNavBarHidden(false);
+        }
+    });
+    if (typeof MpSetNavBarHidden === 'function') MpSetNavBarHidden(true);
+})();
+</script>
+</body>
+</html>

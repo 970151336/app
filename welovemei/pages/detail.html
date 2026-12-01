@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>详情</title>
+<script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+<script src="http://129.204.117.172/static/js/MpKit-1.1.js"></script>
+<script src="http://129.204.117.172/static/js/MpToast.js"></script>
+<link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+<div class="player" id="player">
+    <img class="poster-bg" id="playerPoster" src="" alt="">
+    <button class="play-btn" id="playBtn">▶</button>
+</div>
+
+<div class="section detail-info">
+    <div class="name" id="detailName"></div>
+    <div class="meta" id="detailMeta"></div>
+    <div class="desc" id="detailDesc"></div>
+    <div class="detail-actions">
+        <button id="infoBtn">简介</button>
+        <button id="collectBtn"><img src="../assets/collect.png"><span>收藏</span></button>
+        <button id="shareBtn"><img src="../assets/share.png"><span>分享</span></button>
+        <button id="loveBtn"><img src="../assets/love.png"><span>喜欢</span></button>
+    </div>
+</div>
+
+<div class="section">
+    <div class="section-head">
+        <div class="section-title">选集</div>
+        <div class="section-action" id="allEpisodes">全部 <span class="chevron">›</span></div>
+    </div>
+    <div class="episode-strip" id="episodeStrip"></div>
+</div>
+
+<div class="ad-slot" id="nativeAd"></div>
+
+<div class="section">
+    <div class="section-head">
+        <div class="section-title">看了本剧的人还在看</div>
+        <div class="section-action" id="refreshMore">⟳ 换一换</div>
+    </div>
+    <div class="poster-grid" id="moreGrid"></div>
+</div>
+
+<div class="overlay" id="overlay">
+    <div class="sheet">
+        <div class="sheet-head"><div class="t" id="sheetTitle"></div><button class="x" id="sheetClose">×</button></div>
+        <div class="sheet-body" id="sheetBody"></div>
+    </div>
+</div>
+
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script>
+(function () {
+    'use strict';
+    var $ = function (s) { return document.querySelector(s); };
+    var item = null, currentEp = 1, video = null;
+
+    function esc(s) { return WLM.esc(s); }
+
+    function renderInfo() {
+        $('#detailName').textContent = item['cgtv@name'];
+        $('#detailMeta').textContent = item['cgtv@score'] + '  ' + item['cgtv@typeName'] + '   ' +
+            item['cgtv@year'] + '  ' + item['cgtv@state'] + '   ' + item['cgtv@tag1'] + ' / ' + item['cgtv@tag2'];
+        $('#detailDesc').textContent = String(item['cgtv@content'] || '').trim();
+        $('#playerPoster').src = item['cgtv@pic'];
+        syncActionButtons();
+    }
+    function syncActionButtons() {
+        [['collectBtn', 'collect'], ['loveBtn', 'love']].forEach(function (pair) {
+            var btn = document.getElementById(pair[0]);
+            var on = WLM.has(pair[1], item);
+            btn.classList.toggle('on', on);
+            btn.querySelector('span').textContent = (pair[1] === 'collect' ? '收藏' : '喜欢') + (on ? ' ✓' : '');
+        });
+    }
+
+    function renderEpisodes() {
+        var count = Math.max(1, parseInt(item['cgtv@count'], 10) || 1);
+        var html = '';
+        for (var i = 1; i <= count; i++) {
+            html += '<button class="ep' + (i === currentEp ? ' on' : '') + '" data-ep="' + i + '">' + i + '</button>';
+        }
+        $('#episodeStrip').innerHTML = html;
+    }
+
+    function renderMore() {
+        var items = WLM.cached('detail.more', item['cgtv@id'], 6);
+        $('#moreGrid').innerHTML = items.map(WLMUI.posterCard).join('');
+    }
+
+    function play(ep) {
+        currentEp = ep;
+        // iOS：首次访问播放器时把本剧写入 wlm.play.key（我的观影）
+        WLM.record('play', item);
+        renderEpisodes();
+        if (!video) {
+            video = document.createElement('video');
+            video.controls = true;
+            video.playsInline = true;
+            video.poster = item['cgtv@pic'];
+            video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;background:#000';
+            video.addEventListener('error', function () {
+                WLM.toast('视频源暂不可用');
+            });
+            $('#player').appendChild(video);
+            $('#playBtn').style.display = 'none';
+            $('#playerPoster').style.display = 'none';
+        }
+        video.src = WLM.videoUrl(item['cgtv@id'], currentEp);
+        var p = video.play();
+        if (p && p.catch) p.catch(function () { WLM.toast('请点击播放按钮开始'); });
+        if (window.MpKit && MpKit.nativeLog) MpKit.nativeLog({ action: 'play', id: item['cgtv@id'], index: currentEp });
+    }
+
+    function openSheet(title, html) {
+        $('#sheetTitle').textContent = title;
+        $('#sheetBody').innerHTML = html;
+        $('#overlay').classList.add('show');
+    }
+    function closeSheet() { $('#overlay').classList.remove('show'); }
+
+    $('#playBtn').addEventListener('click', function () { play(currentEp); });
+    $('#episodeStrip').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-ep]');
+        if (!b) return;
+        play(+b.dataset.ep);
+    });
+    $('#allEpisodes').addEventListener('click', function () {
+        openSheet('选集', $('#episodeStrip').innerHTML);
+    });
+    $('#sheetBody').addEventListener('click', function (e) {
+        var b = e.target.closest('[data-ep]');
+        if (!b) return;
+        closeSheet();
+        play(+b.dataset.ep);
+    });
+    $('#infoBtn').addEventListener('click', function () {
+        openSheet('简介', '<div class="sheet-desc">' + esc(item['cgtv@content']) + '</div>');
+    });
+    $('#sheetClose').addEventListener('click', closeSheet);
+    $('#overlay').addEventListener('click', function (e) { if (e.target === this) closeSheet(); });
+
+    $('#collectBtn').addEventListener('click', function () {
+        var on = WLM.toggle('collect', item);
+        syncActionButtons();
+        WLM.toast(on ? '已收藏' : '已取消收藏');
+    });
+    $('#loveBtn').addEventListener('click', function () {
+        var on = WLM.toggle('love', item);
+        syncActionButtons();
+        WLM.toast(on ? '已喜欢' : '已取消喜欢');
+    });
+    $('#shareBtn').addEventListener('click', function () {
+        WLM.record('share', item); // 与原生一致：分享面板弹出即写入 wlm.share.key
+        // 分享动作由外链页面执行，弹窗加载该链接，顶部有关闭按钮
+        openSheet('分享', '<iframe class="share-frame" src="https://970151336.github.io/files/test/share.html" ' +
+            'allow="clipboard-write; web-share" referrerpolicy="no-referrer-when-downgrade"></iframe>');
+    });
+    $('#refreshMore').addEventListener('click', function () {
+        // iOS WLMDetailMoreCell 的“换一换”：重新随机 6 条
+        var items = WLM.refreshCache('detail.more', item['cgtv@id'], 6);
+        $('#moreGrid').innerHTML = items.map(WLMUI.posterCard).join('');
+        WLM.toast('已换一批');
+    });
+    WLMUI.bindDetailClicks(document.body);
+
+    function loadNativeAd() {
+        var slot = $('#nativeAd');
+        if (!slot) return;
+        slot.innerHTML = '<div id="detailNativeAd" style="height:64px;border:1px dashed #e5e5ea;border-radius:8px;' +
+            'display:flex;align-items:center;justify-content:center;color:#b0b0b5;font-size:12px;background:#fafafa">' +
+            '广告位 · 仅在 App 内展示原生广告</div>';
+        if (window.MpKit && typeof MpKit.loadNativeAd === 'function') {
+            try {
+                MpKit.loadNativeAd(document.getElementById('detailNativeAd'), {
+                    fail: function () {}, // 浏览器环境下不支持原生广告，保留占位
+                    success: function () { slot.innerHTML = ''; } // 原生视图已覆盖该区域
+                });
+            } catch (e) {}
+        }
+    }
+
+    WLM.navInit({
+        onLoad: function (data) {
+            var id = WLM.param('id') || (data && data.id);
+            item = WLM.byId(id) || (WLM_DATA[0]);
+            if (!item) return;
+            if (typeof MpSetNavTitle === 'function') MpSetNavTitle(item['cgtv@name']);
+            renderInfo();
+            renderEpisodes();
+            renderMore();
+            loadNativeAd();
+        },
+        onDestroy: function () {
+            if (video) { try { video.pause(); video.removeAttribute('src'); } catch (e) {} video = null; }
+            closeSheet();
+        }
+    });
+})();
+</script>
+</body>
+</html>

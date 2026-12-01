@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>排行榜</title>
+<script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+<script src="http://129.204.117.172/static/js/MpKit-1.1.js"></script>
+<link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+<div class="segmented" id="rankSeg"></div>
+<div class="section" style="margin-top:0"><div id="rankList"></div></div>
+
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script>
+(function () {
+    var TABS = ['热播榜', '热搜榜', '期待榜', '冷门佳作榜'];
+    var tag = parseInt(WLM.param('tag'), 10);
+    var selected = isNaN(tag) ? 0 : tag;
+
+    function render() {
+        document.getElementById('rankSeg').innerHTML = TABS.map(function (t, i) {
+            return '<button class="' + (i === selected ? 'on' : '') + '" data-i="' + i + '">' + t + '</button>';
+        }).join('');
+        // iOS WLMRankController：每个标签缓存一份 20 条数据
+        var items = WLM.cached('rank', selected, 20);
+        document.getElementById('rankList').innerHTML = items.map(WLMUI.rankRow).join('');
+    }
+    document.getElementById('rankSeg').addEventListener('click', function (e) {
+        var b = e.target.closest('button');
+        if (!b) return;
+        selected = +b.dataset.i;
+        if (typeof MpSetNavTitle === 'function') MpSetNavTitle(TABS[selected]);
+        render();
+    });
+    WLMUI.bindDetailClicks(document.body);
+    WLM.navInit({
+        onLoad: function (data) {
+            if (data && data.tag != null) selected = +data.tag;
+            render();
+        }
+    });
+})();
+</script>
+</body>
+</html>

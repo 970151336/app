@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>排期</title>
+<script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+<script src="http://129.204.117.172/static/js/MpKit-1.1.js"></script>
+<link rel="stylesheet" href="../css/app.css">
+<style>
+    .date-strip { position: sticky; top: 0; z-index: 20; box-shadow: 0 .5px 0 var(--line); }
+</style>
+</head>
+<body>
+<div class="date-strip" id="dateStrip"></div>
+<div id="scheduleList"></div>
+
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script>
+(function () {
+    // 与 iOS WLMTimeHeaderView 一致：以今天为中心的 15 天（默认选中第 8 个，即今天）
+    var dates = [];
+    var base = new Date(); base.setHours(0, 0, 0, 0);
+    var weeks = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    for (var offset = -7; offset <= 7; offset++) {
+        var d = new Date(base);
+        d.setDate(base.getDate() + offset);
+        dates.push({
+            week: weeks[d.getDay()],
+            date: String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0')
+        });
+    }
+    var selected = 7;
+
+    function renderDates() {
+        document.getElementById('dateStrip').innerHTML = dates.map(function (d, i) {
+            return '<div class="date-cell' + (i === selected ? ' on' : '') + '" data-i="' + i + '">' +
+                '<span>' + d.week + '</span><span class="d">' + d.date + '</span></div>';
+        }).join('');
+        var on = document.querySelector('.date-cell.on');
+        if (on && on.scrollIntoView) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+    }
+    function renderList() {
+        var tag = dates[selected].date;
+        var count = Math.floor(Math.random() * 50) + 1; // iOS：每天的数据随机生成一次并缓存
+        var items = WLM.cached('schedule', tag, count);
+        document.getElementById('scheduleList').innerHTML = items.map(WLMUI.scheduleRow).join('');
+    }
+    document.getElementById('dateStrip').addEventListener('click', function (e) {
+        var cell = e.target.closest('.date-cell');
+        if (!cell) return;
+        selected = +cell.dataset.i;
+        renderDates();
+        renderList();
+    });
+    WLMUI.bindDetailClicks(document.body);
+    WLM.navInit({ onLoad: function () { renderDates(); renderList(); } });
+})();
+</script>
+</body>
+</html>

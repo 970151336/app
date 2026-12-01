@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>列表</title>
+<script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+<script src="http://129.204.117.172/static/js/MpKit-1.1.js"></script>
+<link rel="stylesheet" href="../css/app.css">
+</head>
+<body>
+<div class="section" style="margin-top:0"><div class="poster-grid" id="listGrid"></div></div>
+
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script>
+(function () {
+    var GROUPS = [23, 34, 17, 24, 13, 15];
+    function load() {
+        var kind = WLM.param('kind') || '';
+        var group = WLM.param('group');
+        var items;
+        if (['collect', 'play', 'share', 'love'].indexOf(kind) >= 0) {
+            items = WLM.getList(kind); // iOS：NSUserDefaults 中读取的数组，可能为空
+        } else if (kind === 'group' && group !== null) {
+            items = WLM.cached('playlist.list', group, GROUPS[+group] || 20);
+        } else if (kind === 'new') {
+            items = WLM.cached('list.new', 'new', 30); // “查看更多”进入时加载 30 条
+        } else {
+            items = WLM.cached('list.search', 'default', 30); // 搜索页沿用原生版逻辑：展示随机 30 条
+        }
+        document.getElementById('listGrid').innerHTML = items.length
+            ? items.map(WLMUI.posterCard).join('')
+            : '<div class="empty" style="grid-column:1/-1">暂无内容</div>';
+    }
+    WLMUI.bindDetailClicks(document.body);
+    WLM.navInit({ onLoad: load, onShow: load });
+})();
+</script>
+</body>
+</html>

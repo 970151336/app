@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>片单广场</title>
+<script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+<script src="http://129.204.117.172/static/js/MpKit-1.1.js"></script>
+<link rel="stylesheet" href="../css/app.css">
+<style>
+    /* 对齐 Main.storyboard 的 WLMPianDanController：每组 x15/y5 363x225，
+       系统灰底圆角 10；内部横滑区 x10/y41 343x174，cell 102x174（海报 102x144） */
+    body { background: #fff; }
+    .pl-card {
+        margin: 5px 15px 0; padding: 10px; border-radius: 10px;
+        background: #f2f2f7; /* systemGray6 */
+    }
+    .pl-card:last-child { margin-bottom: 5px; }
+    .pl-head { display: flex; align-items: center; height: 21px; margin-bottom: 10px; }
+    .pl-title { flex: 1; min-width: 0; font-size: 17px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pl-count { font-size: 17px; color: #87888f; margin-right: 5px; }
+    .pl-head .chevron { font-size: 18px; color: #87888f; }
+    .pl-scroll { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+    .pl-scroll::-webkit-scrollbar { display: none; }
+    .pl-poster { flex: 0 0 102px; width: 102px; }
+    .pl-thumb {
+        width: 102px; height: 144px; border-radius: 10px; overflow: hidden;
+        background: #e5e5ea; /* systemGray5 */
+    }
+    .pl-thumb img { width: 100%; height: 100%; object-fit: contain; }
+    .pl-name {
+        height: 30px; line-height: 30px; font-size: 16px; overflow: hidden;
+        text-overflow: ellipsis; white-space: nowrap;
+    }
+</style>
+</head>
+<body>
+<div id="playlists"></div>
+
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script>
+(function () {
+    // 与 iOS WLMPianDanController 中的 6 个片单完全一致
+    var GROUPS = [
+        { title: '疫情悬疑，脑洞大开', count: 23 },
+        { title: '韩剧已经Next Level了', count: 34 },
+        { title: '超过瘾的犯罪剧', count: 17 },
+        { title: '校园青春爽剧', count: 24 },
+        { title: '拒接焦虑！治愈温情暴击', count: 13 },
+        { title: '人生·容易如反掌', count: 15 }
+    ];
+
+    function render() {
+        document.getElementById('playlists').innerHTML = GROUPS.map(function (g, i) {
+            var items = WLM.cached('playlist.poster', i, 6); // iOS 每个片单内嵌 6 张海报
+            return '<div class="pl-card" data-group="' + i + '">' +
+                '<div class="pl-head"><div class="pl-title">' + WLM.esc(g.title) + '</div>' +
+                '<div class="pl-count">' + g.count + '部</div><span class="chevron">›</span></div>' +
+                '<div class="pl-scroll">' + items.map(function (it) {
+                    return '<div class="pl-poster" data-id="' + WLM.esc(it['cgtv@id']) + '">' +
+                        '<div class="pl-thumb"><img src="' + WLM.esc(it['cgtv@pic']) + '" loading="lazy" ' +
+                        'onerror="this.onerror=null;this.style.opacity=0"></div>' +
+                        '<div class="pl-name">' + WLM.esc(it['cgtv@name']) + '</div></div>';
+                }).join('') + '</div></div>';
+        }).join('');
+    }
+    document.getElementById('playlists').addEventListener('click', function (e) {
+        if (e.target.closest('[data-id]')) return; // 海报点击走详情页
+        var row = e.target.closest('[data-group]');
+        if (!row) return;
+        var g = GROUPS[+row.dataset.group];
+        WLM.goList(g.title, 'group', { group: row.dataset.group });
+    });
+    WLMUI.bindDetailClicks(document.body);
+    WLM.navInit({
+        onLoad: function () {
+            if (typeof MpSetNavTitle === 'function') MpSetNavTitle('片单广场'); // 原生 navigationItem.title
+            render();
+        }
+    });
+})();
+</script>
+</body>
+</html>

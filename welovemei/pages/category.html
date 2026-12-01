@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>全部分类</title>
+<script src="http://129.204.117.172/static/js/MpPageRouter.js"></script>
+<script src="http://129.204.117.172/static/js/MpKit-1.1.js"></script>
+<link rel="stylesheet" href="../css/app.css">
+<style>
+    /* 原生 WLMAllDataController：
+       1) 顶部是 WLMHeaderView 的 5 行筛选，随页面滚动；
+       2) 向下滚超过 200pt 后，全宽居中的 topView（毛玻璃 + 当前筛选标题 + 下箭头）
+          悬浮在导航栏正下方；
+       3) 点 topView 把筛选面板移到 topHeaderView 浮层，选中后收回。 */
+    .sticky-filter {
+        position: fixed; top: calc(44px + var(--safe-top)); left: 0; right: 0;
+        height: 44px; z-index: 60; display: none;
+        background: rgba(255,255,255,.82);
+        -webkit-backdrop-filter: blur(20px) saturate(180%);
+        backdrop-filter: blur(20px) saturate(180%);
+        border-bottom: .5px solid var(--line);
+    }
+    .sticky-filter.show { display: block; }
+    .sticky-filter button {
+        width: 100%; height: 100%; border: 0; background: transparent;
+        display: flex; align-items: center; justify-content: center; gap: 6px;
+        font-size: 15px; color: var(--text); font-weight: 500;
+    }
+    .sticky-filter .caret { font-size: 14px; color: var(--sub); }
+    .filter-overlay {
+        position: fixed; top: calc(88px + var(--safe-top)); left: 0; right: 0;
+        z-index: 70; display: none; background: #fff;
+        box-shadow: 0 8px 20px rgba(0,0,0,.14);
+    }
+    .filter-overlay.show { display: block; }
+</style>
+</head>
+<body>
+<div class="filter-panel" id="filterPanel"></div>
+<div class="section" style="margin-top:0"><div class="poster-grid" id="categoryGrid"></div></div>
+
+<div class="sticky-filter" id="stickyFilter">
+    <button id="stickyBtn"><span id="stickyTitle"> 最热</span><span class="caret">▾</span></button>
+</div>
+<div class="filter-overlay" id="filterOverlay"><div class="filter-panel" id="overlayPanel"></div></div>
+
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script>
+(function () {
+    // 与 iOS WLMHeaderView 的 tagTitles 完全一致
+    var GROUPS = [
+        ['最热', '最新', '好评', '即将上线'],
+        ['全部', '电影', '电视剧', '动漫', '综艺'],
+        ['全部', '大陆', '香港', '韩国', '日本', '泰国'],
+        ['全部', '剧情', '喜剧', '动作', '冒险', '爱情', '嫌疑', '惊悚'],
+        ['全部', '2025', '2024', '2023', '2022', '2021', '2020']
+    ];
+    var selected = [0, 0, 0, 0, 0];
+
+    function tagTitle() {
+        var s = ' ' + GROUPS[0][selected[0]];
+        for (var i = 1; i < GROUPS.length; i++) {
+            var t = GROUPS[i][selected[i]];
+            if (t !== '全部') s += '/' + t;
+        }
+        return s;
+    }
+    function tagsHtml() {
+        return GROUPS.map(function (g, i) {
+            return '<div class="filter-group">' + WLMUI.filterTags(g, selected[i], i) + '</div>';
+        }).join('');
+    }
+    function renderFilters() {
+        document.getElementById('filterPanel').innerHTML = tagsHtml();
+        document.getElementById('overlayPanel').innerHTML = tagsHtml();
+        document.getElementById('stickyTitle').textContent = tagTitle();
+    }
+    function renderGrid() {
+        var tag = tagTitle();
+        var count = selected[0] === 0 ? 100 : Math.floor(Math.random() * 50) + 1;
+        var items = WLM.cached('category', tag, count);
+        document.getElementById('categoryGrid').innerHTML = items.map(WLMUI.posterCard).join('');
+    }
+    function onTagClick(e) {
+        var b = e.target.closest('.filter-tag');
+        if (!b) return;
+        selected[+b.dataset.group] = +b.dataset.index;
+        renderFilters();
+        renderGrid(); // iOS：选中标签后更新标题并重新取数
+        document.getElementById('filterOverlay').classList.remove('show');
+    }
+    document.getElementById('filterPanel').addEventListener('click', onTagClick);
+    document.getElementById('overlayPanel').addEventListener('click', onTagClick);
+    document.getElementById('stickyBtn').addEventListener('click', function () {
+        document.getElementById('filterOverlay').classList.toggle('show');
+    });
+    window.addEventListener('scroll', function () {
+        // 原生 scrollViewDidScroll：滚动超过 200 才显示悬浮标题
+        document.getElementById('stickyFilter').classList.toggle('show', window.scrollY > 200);
+        document.getElementById('filterOverlay').classList.remove('show');
+    });
+
+    WLMUI.bindDetailClicks(document.body);
+    WLM.navInit({
+        onLoad: function () {
+            if (typeof MpSetNavTitle === 'function') MpSetNavTitle('全部分类'); // 原生 navigationItem.title
+            renderFilters();
+            renderGrid();
+        }
+    });
+})();
+</script>
+</body>
+</html>
