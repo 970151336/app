@@ -37,6 +37,41 @@
             border-top-color: #fff; border-radius: 50%; animation: splash-spin .8s linear infinite;
         }
         @keyframes splash-spin { to { transform: rotate(360deg); } }
+        body.gate-blocked #ttk-app { display: none !important; }
+        #ttkSplash.gate {
+            padding: 24px; gap: 0;
+            background: linear-gradient(160deg, #ff8a3d 0%, #ff4d6d 52%, #7b61ff 100%);
+        }
+        #ttkSplash.gate::before {
+            content: ''; position: absolute; inset: 0;
+            background: rgba(24,10,30,.16);
+        }
+        #ttkSplash.gate .gate-card {
+            position: relative; z-index: 1; width: 100%; max-width: 320px;
+            padding: 26px 20px 20px; border-radius: 22px; background: #fff;
+            text-align: center; box-shadow: 0 18px 48px rgba(31,36,48,.22);
+        }
+        #ttkSplash.gate .gate-icon {
+            width: 64px; height: 64px; margin: 0 auto; border-radius: 16px; overflow: hidden;
+            box-shadow: 0 8px 20px rgba(31,36,48,.16);
+        }
+        #ttkSplash.gate .gate-icon img { width: 100%; height: 100%; display: block; }
+        #ttkSplash.gate h1 { margin: 14px 0 4px; font-size: 19px; font-weight: 700; color: #1f2430; }
+        #ttkSplash.gate .gate-sub { margin: 0; font-size: 13px; color: #6b7180; }
+        #ttkSplash.gate .gate-line { height: 1px; margin: 18px 0; background: #eef0f6; }
+        #ttkSplash.gate .gate-step {
+            display: flex; align-items: center; gap: 10px; margin-bottom: 12px;
+            text-align: left; font-size: 13px; line-height: 1.5; color: #1f2430;
+        }
+        #ttkSplash.gate .gate-step:last-child { margin-bottom: 0; }
+        #ttkSplash.gate .gate-num {
+            flex: 0 0 22px; width: 22px; height: 22px; border-radius: 50%;
+            background: #fff0f3; color: #c62a4a; font-size: 12px; font-weight: 700;
+            display: flex; align-items: center; justify-content: center;
+        }
+        #ttkSplash.gate .gate-step svg {
+            width: 14px; height: 14px; vertical-align: -2px; color: #c62a4a;
+        }
     </style>
 </head>
 <body>
@@ -47,6 +82,33 @@
 </div>
 
 <script>
+    // 入口门禁：仅「已添加到主屏幕的独立应用」或 ?dev=1 的开发模式允许打开。
+    (function () {
+        var params = new URLSearchParams(location.search);
+        var isDev = params.get('dev') === '1';
+        var isStandalone = navigator.standalone === true ||
+            (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+        window.__WLM_ALLOWED__ = !!(isDev || isStandalone);
+        if (window.__WLM_ALLOWED__) return;
+
+        document.body.classList.add('gate-blocked');
+        var splash = document.getElementById('ttkSplash');
+        if (!splash) return;
+        splash.classList.add('gate');
+        splash.innerHTML =
+            '<div class="gate-card">' +
+              '<div class="gate-icon"><img src="assets/icons/icon-192.png" alt="天堂电影"></div>' +
+              '<h1>天堂电影</h1>' +
+              '<p class="gate-sub">添加到主屏幕，随时畅看</p>' +
+              '<div class="gate-line"></div>' +
+              '<div class="gate-step"><span class="gate-num">1</span><span>点击 Safari 底部 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M5 13v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/></svg> 分享按钮</span></div>' +
+              '<div class="gate-step"><span class="gate-num">2</span><span>选择「添加到主屏幕」</span></div>' +
+              '<div class="gate-step"><span class="gate-num">3</span><span>回到桌面，点击「天堂电影」图标打开</span></div>' +
+            '</div>';
+    })();
+</script>
+
+<script>
     // 模板库通过 STATIC_URL 自动加载 NavTemplate / PageRouter / MpKit（全部远程，不用本地副本）
     // window.STATIC_URL = 'https://970151336.github.io/app/static';
     // window.MpPageRouterVersion = 1;
@@ -55,6 +117,9 @@
 </script>
 <script src="https://970151336.github.io/app/static/js/MpTabTemplate.js"></script>
 <script>
+    if (!window.__WLM_ALLOWED__) {
+        // 浏览器直接打开时，跳过应用初始化，只保留「添加到主屏幕」提示。
+    } else {
     // 与 iOS WLMTabBarController / Main.storyboard 保持一致：首页 / 片单 / 分类 / 排期 / 我的
     MpTabRouter.init({
         APP_TITLE: '天堂电影',
@@ -108,6 +173,7 @@
         window.addEventListener('load', function () { setTimeout(check, 150); });
         setTimeout(check, 800);
     })();
+    }
 </script>
 </body>
 </html>
