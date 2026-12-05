@@ -68,18 +68,19 @@
 
     // ===== 分享链接自定义：填你要分享的地址；留空则分享当前详情页完整地址 =====
     var SHARE_URL = '';
-    // 封面转 File 供系统分享面板作为图片附件（图源无 CORS 时会降级为纯文字分享）
+    // 分享封面统一用应用图标：本地同源，不受影片封面跨域/失效影响，能稳定带图
+    var SHARE_ICON = '../assets/icons/icon-192.png';
     var shareCoverFile = null;
 
     function esc(s) { return WLM.esc(s); }
 
     function prepareShareCover(url) {
         if (!url || !window.fetch) return;
-        fetch(url, { mode: 'cors' }).then(function (r) {
-            if (!r.ok) throw new Error('cover http ' + r.status);
+        fetch(url).then(function (r) {
+            if (!r.ok) throw new Error('icon http ' + r.status);
             return r.blob();
         }).then(function (blob) {
-            shareCoverFile = new File([blob], 'cover.jpg', { type: blob.type || 'image/jpeg' });
+            shareCoverFile = new File([blob], '天堂电影.png', { type: blob.type || 'image/png' });
         }).catch(function () { shareCoverFile = null; });
     }
 
@@ -91,7 +92,8 @@
         };
         set('og:title', item['cgtv@name']);
         set('og:description', String(item['cgtv@content'] || '').replace(/^\s+/, '').slice(0, 80));
-        set('og:image', item['cgtv@pic']);
+        // 链接预览图用应用图标（绝对地址），避免影片封面跨域抓取失败
+        set('og:image', new URL(SHARE_ICON, location.href).href);
         set('og:url', url);
     }
 
@@ -271,7 +273,7 @@
             if (typeof MpSetNavTitle === 'function') MpSetNavTitle(item['cgtv@name']);
             renderInfo();
             fillShareMeta();
-            prepareShareCover(item['cgtv@pic']);
+            prepareShareCover(SHARE_ICON);
             renderEpisodes();
             renderMore();
             loadNativeAd();
