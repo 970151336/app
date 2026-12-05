@@ -7,8 +7,18 @@
 
     var loaded = new WeakSet();
 
+    /* MpKit-1.1.js 用的是顶层 class 声明：
+       class 绑定落在全局词法环境里，不会挂到 window 上，
+       所以必须用裸标识符 typeof MpKit 取，window.MpKit 永远是 undefined。 */
+    function getMpKit() {
+        try {
+            if (typeof MpKit !== 'undefined' && MpKit) return MpKit;
+        } catch (e) {}
+        return (w.MpKit) ? w.MpKit : null;
+    }
+
     function hasMpKit() {
-        return typeof w.MpKit !== 'undefined' && w.MpKit;
+        return !!getMpKit();
     }
 
     /* 每个页面的广告位 ID 必须唯一，重复时给出告警 */
@@ -266,7 +276,7 @@
         }
 
         try {
-            w.MpKit.loadNativeAd(adItem, {
+            getMpKit().loadNativeAd(adItem, {
                 success: function (res) {
                     console.log('拉取成功', res);
                 },
@@ -293,7 +303,7 @@
         }
 
         try {
-            w.MpKit.fullAd({
+            getMpKit().fullAd({
                 success: function (res) {
                     console.log('拉取成功', res);
                 },
