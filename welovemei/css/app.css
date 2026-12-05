@@ -52,6 +52,11 @@ body {
     overflow-x: hidden;
     background-image: radial-gradient(120% 60% at 50% 0, #fff 0, var(--bg) 62%);
 }
+/* 远程导航控制器的 .ios-nav 高 44px（fixed，浮在业务页 iframe 上方）。
+   首页 / 我的页调用 MpSetNavBarHidden(true) 自绘顶部，用负 margin 抵消，不需要让位；
+   其余页面（分类/片单/排期/排行/列表/详情）必须给 body 补 44px，否则顶部被导航栏盖住。 */
+body:not(.home-page):not(.mine-page) { padding-top: calc(44px + var(--safe-top)); }
+
 img { display: block; user-drag: none; -webkit-user-drag: none; }
 a { color: var(--brand-text); text-decoration: none; }
 button { font-family: inherit; cursor: pointer; }
