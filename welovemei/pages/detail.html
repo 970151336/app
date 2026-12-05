@@ -40,7 +40,9 @@
     <div class="episode-strip" id="episodeStrip"></div>
 </div>
 
-<div class="ad-slot" id="nativeAd"></div>
+<div class="ad-slot" id="detailAd" data-intercept="true">
+<div style="width: 101%; height: 100%; display:flex; align-items:center; justify-content:center;">Ad loading...</div>
+</div>
 
 <div class="section">
     <div class="section-head">
@@ -60,6 +62,7 @@
 <script src="../js/data.js"></script>
 <script src="../js/store.js"></script>
 <script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
 <script>
 (function () {
     'use strict';
@@ -137,6 +140,7 @@
     }
 
     function play(ep) {
+        var switched = ep !== currentEp;
         currentEp = ep;
         triedAlt = false;
         // iOS：首次访问播放器时把本剧写入 wlm.play.key（我的观影），切集不重复写入
@@ -168,6 +172,8 @@
         var p = video.play();
         if (p && p.catch) p.catch(function () { WLM.toast('请点击播放按钮开始'); });
         if (window.MpKit && MpKit.nativeLog) MpKit.nativeLog({ action: 'play', id: item['cgtv@id'], index: currentEp });
+        // 切集时插入插屏广告；首次播放不弹
+        if (switched && window.YY) window.YY.fullAd();
     }
 
     function openSheet(title, html) {
@@ -249,22 +255,6 @@
     });
     WLMUI.bindDetailClicks(document.body);
 
-    function loadNativeAd() {
-        var slot = $('#nativeAd');
-        if (!slot) return;
-        slot.innerHTML = '<div id="detailNativeAd" style="height:64px;border:1px dashed #e5e5ea;border-radius:8px;' +
-            'display:flex;align-items:center;justify-content:center;color:#b0b0b5;font-size:12px;background:#fafafa">' +
-            '广告位 · 仅在 App 内展示原生广告</div>';
-        if (window.MpKit && typeof MpKit.loadNativeAd === 'function') {
-            try {
-                MpKit.loadNativeAd(document.getElementById('detailNativeAd'), {
-                    fail: function () {}, // 浏览器环境下不支持原生广告，保留占位
-                    success: function () { slot.innerHTML = ''; } // 原生视图已覆盖该区域
-                });
-            } catch (e) {}
-        }
-    }
-
     WLM.navInit({
         onLoad: function (data) {
             var id = WLM.param('id') || (data && data.id);
@@ -276,7 +266,6 @@
             prepareShareCover(SHARE_ICON);
             renderEpisodes();
             renderMore();
-            loadNativeAd();
         },
         onDestroy: function () {
             if (video) { try { video.pause(); video.removeAttribute('src'); } catch (e) {} video = null; }

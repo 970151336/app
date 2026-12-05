@@ -38,6 +38,10 @@
 <div class="filter-panel" id="filterPanel"></div>
 <div class="section" style="margin-top:0"><div class="poster-grid" id="categoryGrid"></div></div>
 
+<div class="ad-slot" id="categoryAd" data-intercept="true">
+<div style="width: 101%; height: 100%; display:flex; align-items:center; justify-content:center;">Ad loading...</div>
+</div>
+
 <div class="sticky-filter" id="stickyFilter">
     <button id="stickyBtn"><span id="stickyTitle"> 最热</span><span class="caret">▾</span></button>
 </div>
@@ -46,6 +50,7 @@
 <script src="../js/data.js"></script>
 <script src="../js/store.js"></script>
 <script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
 <script>
 (function () {
     // 与 iOS WLMHeaderView 的 tagTitles 完全一致

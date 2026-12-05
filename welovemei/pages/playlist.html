@@ -52,9 +52,14 @@
 <body>
 <div id="playlists"></div>
 
+<div class="ad-slot" id="playlistAd" data-intercept="true">
+<div style="width: 101%; height: 100%; display:flex; align-items:center; justify-content:center;">Ad loading...</div>
+</div>
+
 <script src="../js/data.js"></script>
 <script src="../js/store.js"></script>
 <script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
 <script>
 (function () {
     // 与 iOS WLMPianDanController 中的 6 个片单完全一致

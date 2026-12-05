@@ -22,9 +22,14 @@
 <div class="date-strip" id="dateStrip"></div>
 <div id="scheduleList"></div>
 
+<div class="ad-slot" id="scheduleAd" data-intercept="true">
+<div style="width: 101%; height: 100%; display:flex; align-items:center; justify-content:center;">Ad loading...</div>
+</div>
+
 <script src="../js/data.js"></script>
 <script src="../js/store.js"></script>
 <script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
 <script>
 (function () {
     // 与 iOS WLMTimeHeaderView 一致：以今天为中心的 15 天（默认选中第 8 个，即今天）
