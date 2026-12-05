@@ -46,7 +46,7 @@ html, body { margin: 0; padding: 0; width: 100%; background: var(--bg); }
 body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
     color: var(--text); font-size: 14px; line-height: 1.45;
-    padding-top: calc(44px + var(--safe-top));
+    padding-top: calc(0px + var(--safe-top));
     padding-bottom: calc(62px + var(--safe-bottom));
     min-height: 100vh;
     overflow-x: hidden;
@@ -354,6 +354,10 @@ body.home-page { background: #fff; background-image: none; }
 .home-page .home-top {
     height: calc(132px + var(--safe-top)); padding: calc(48px + var(--safe-top)) 0 0;
     background: #444; margin: calc(-44px - var(--safe-top)) 0 0;
+    /* 自定义导航栏（搜索 + 类型标签）固定在顶部，不随内容滚动。
+       body 的 padding-top(safe-top) 与本元素的 margin-top(-44px - safe-top) 已抵消，
+       实际视觉位置恒为 -44px，故 sticky 的 top 固定写 -44px（不能用 safe-top 运算）。 */
+    position: sticky; top: -44px; z-index: 20;
 }
 .home-page .home-top::before {
     content: ''; position: absolute; inset: -4px; z-index: 0;
