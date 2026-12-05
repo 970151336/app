@@ -67,6 +67,8 @@ button { font-family: inherit; cursor: pointer; }
     border-radius: var(--radius); box-shadow: var(--shadow-sm);
 }
 .section:first-child { margin-top: 10px; }
+/* 我的收藏 / 我的分享 / 观影 / 喜欢等列表页：导航栏与内容卡片之间留白 */
+body.list-page .section { margin-top: 12px !important; }
 .section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .section-title {
     font-size: 17px; font-weight: 700; position: relative; padding-left: 11px; line-height: 1.2;
