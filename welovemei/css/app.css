@@ -355,14 +355,26 @@ button { font-family: inherit; cursor: pointer; }
 /* ===========================================================
    首页专属布局（对齐原生 WLMHomeController）
    =========================================================== */
-body.home-page { background: #fff; background-image: none; }
+/* 首页：body 本身不滚动，改为纵向 flex；只有 .home-scroll 滚动。
+   这样自定义导航栏（搜索 + 类型标签）留在 body 顶层，彻底不参与滚动，
+   避免 iOS WebKit 上 sticky 在快速滚动/橡皮筋下拉时跟随移动的问题。 */
+body.home-page {
+    background: #fff; background-image: none;
+    height: 100vh; min-height: 0; overflow: hidden;
+    display: flex; flex-direction: column;
+}
 .home-page .home-top {
     height: calc(132px + var(--safe-top)); padding: calc(48px + var(--safe-top)) 0 0;
     background: #444; margin: calc(-44px - var(--safe-top)) 0 0;
-    /* 自定义导航栏（搜索 + 类型标签）固定在顶部，不随内容滚动。
-       body 的 padding-top(safe-top) 与本元素的 margin-top(-44px - safe-top) 已抵消，
-       实际视觉位置恒为 -44px，故 sticky 的 top 固定写 -44px（不能用 safe-top 运算）。 */
-    position: sticky; top: -44px; z-index: 20;
+    /* 负 margin 抵消 body 的 padding-top(safe-top)，视觉位置恒为 -44px，
+       盖住被压到底层的系统导航栏。body 不滚动后无需 sticky。 */
+    flex: 0 0 auto; position: relative; z-index: 20;
+}
+.home-page .home-scroll {
+    flex: 1 1 auto; min-height: 0;
+    overflow-y: auto; overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain; /* 阻止滚动传导到外层，减少橡皮筋拉动 */
 }
 .home-page .home-top::before {
     content: ''; position: absolute; inset: -4px; z-index: 0;
@@ -385,7 +397,7 @@ body.home-page { background: #fff; background-image: none; }
     background: rgba(255,255,255,.2); font-size: 0;
     -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
-.home-page .top-btn img { width: 24px; height: 24px; margin: 0 auto; }
+.home-page .top-btn img { width: 24px; height: 24px; margin: 0 auto; filter: brightness(0) invert(1); }
 .home-page .type-scroll {
     display: flex; align-items: center; height: 34px; margin: 8px 0 0; padding: 0 14px;
     gap: 0; overflow-x: auto;

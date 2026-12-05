@@ -25,6 +25,9 @@
     <div class="type-scroll" id="typeScroll"></div>
 </div>
 
+<!-- 内容独立滚动：导航栏（.home-top）留在 body 顶层不参与滚动，
+     iOS 上 sticky 在快速滚动/橡皮筋下拉时会跟随移动，这里从结构上避免 -->
+<div class="home-scroll" id="homeScroll">
 <div class="section carousel-section">
     <div class="carousel" id="carousel">
         <div class="carousel-track" id="carouselTrack"></div>
@@ -56,6 +59,7 @@
         <button id="moreJu">查看更多 ›</button>
     </div>
 </div>
+</div><!-- /.home-scroll -->
 
 <script src="../js/data.js"></script>
 <script src="../js/store.js"></script>
