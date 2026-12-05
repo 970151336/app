@@ -136,11 +136,22 @@
             w.open(url, '_blank');
         },
 
-        /** iOS 里点击播放器时构造的 m3u8 地址（原 fmt 去掉干扰字符串 apple） */
+        /** 播放源：优先用数据里的逐集 m3u8，旧接口仅作兜底 */
         videoUrl: function (id, index) {
+            var item = this.byId(id);
+            var i = Math.max(1, parseInt(index, 10) || 1) - 1;
+            if (item && Array.isArray(item['cgtv@video']) && item['cgtv@video'][i]) {
+                return item['cgtv@video'][i];
+            }
             return 'http://193.112.7.110/tv/adlivev2/XiaoShiZi/1.1/index.m3u8' +
                 '?vid=' + encodeURIComponent(id) + '&index=' + index +
                 '&app=net.xsz.xiaoshizi.XiaoShiZi&version=1.1';
+        },
+        /** 备用播放源：主源 502 时切到 GitHub Pages 镜像 */
+        videoUrlAlt: function (id, index) {
+            var item = this.byId(id);
+            var i = Math.max(1, parseInt(index, 10) || 1) - 1;
+            return (item && Array.isArray(item['cgtv@videoAlt']) && item['cgtv@videoAlt'][i]) || '';
         },
 
         /** 生命周期注册：有远程路由库就交给它，纯浏览器直开也能独立工作 */

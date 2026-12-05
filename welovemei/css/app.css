@@ -14,8 +14,19 @@
     --grad-cool: linear-gradient(135deg, #5b8cff, #7b61ff);
     --grad-gold: linear-gradient(135deg, #ffd54a, #ff9f0a);
 
+    /* 深色版渐变：只在需要放白字的按钮/徽章上使用，保证 >= 4.5:1 */
+    --grad-cta: linear-gradient(135deg, #c2410c, #b81f42 55%, #8f2a6d);
+    --grad-cta-warm: linear-gradient(135deg, #c2410c, #b92b5b);
+    --grad-cta-cool: linear-gradient(135deg, #2f6fd0, #4a49c8);
+    --grad-cta-purple: linear-gradient(135deg, #6a3fb5, #4a49c8);
+    --grad-cta-gold: linear-gradient(135deg, #a85400, #8a3d00);
+    /* 文字专用色：品牌亮色只做背景/图标，文字用下面这组 */
+    --brand-text: #c62a4a;
+    --brand-2-text: #a85400;
+    --medal-text: #1f2430;
+
     --text: #1f2430;
-    --sub: #8a90a2;
+    --sub: #6b7180;
     --line: #eef0f6;
     --card: #ffffff;
     --bg: #f5f6fb;
@@ -42,7 +53,7 @@ body {
     background-image: radial-gradient(120% 60% at 50% 0, #fff 0, var(--bg) 62%);
 }
 img { display: block; user-drag: none; -webkit-user-drag: none; }
-a { color: var(--brand); text-decoration: none; }
+a { color: var(--brand-text); text-decoration: none; }
 button { font-family: inherit; cursor: pointer; }
 
 /* ---------- 通用区块 ---------- */
@@ -61,7 +72,7 @@ button { font-family: inherit; cursor: pointer; }
 }
 .section-action { color: var(--sub); font-size: 13px; display: flex; align-items: center; gap: 3px; }
 .section-action:active { opacity: .6; }
-.chevron { color: #c7c7cc; font-size: 16px; }
+.chevron { color: var(--sub); font-size: 16px; }
 
 /* ---------- 首页自定义顶部（渐变 + 背景图） ---------- */
 .home-top {
@@ -90,7 +101,7 @@ button { font-family: inherit; cursor: pointer; }
     flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
     font-size: 14px; color: var(--text); -webkit-appearance: none;
 }
-.search-box input::placeholder { color: #a6abb8; }
+.search-box input::placeholder { color: var(--sub); }
 .top-btns { display: flex; gap: 8px; margin-top: 10px; }
 .top-btn {
     flex: 1; height: 36px; border-radius: 11px; border: 0;
@@ -152,20 +163,20 @@ button { font-family: inherit; cursor: pointer; }
 .poster { position: relative; aspect-ratio: 16/9; border-radius: 9px; overflow: hidden; background: #e9e9ef; }
 .poster img { width: 100%; height: 100%; object-fit: cover; transition: transform .3s; }
 .corner-tag {
-    position: absolute; right: 0; top: 0; background: var(--grad-brand); color: #fff;
-    font-size: 11px; font-weight: 600; padding: 3px 8px; border-bottom-left-radius: 9px;
+    position: absolute; right: 0; top: 0; background: var(--grad-cta); color: #fff;
+    font-size: 12px; font-weight: 600; padding: 3px 8px; border-bottom-left-radius: 9px;
     box-shadow: 0 2px 6px rgba(0,0,0,.15);
 }
 .card-title { font-size: 14px; font-weight: 600; margin-top: 7px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .card-meta { font-size: 12px; color: var(--sub); margin-top: 3px; display: flex; gap: 6px; }
-.card-meta em { font-style: normal; color: var(--brand-2); font-weight: 600; }
+.card-meta em { font-style: normal; color: var(--brand-2-text); font-weight: 600; }
 
 /* ---------- 三列海报卡片 ---------- */
 .poster-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px 9px; }
 .poster-grid .poster { aspect-ratio: 102/133; }
 .poster-grid .card-title { font-size: 13px; }
 .poster-grid .card-desc {
-    font-size: 11px; color: var(--sub); margin-top: 3px; height: 17px; overflow: hidden;
+    font-size: 12px; color: var(--sub); margin-top: 3px; height: 18px; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap;
 }
 .poster-card:active .poster img { transform: scale(1.04); }
@@ -176,18 +187,18 @@ button { font-family: inherit; cursor: pointer; }
 .rank-badge {
     flex: 0 0 28px; height: 28px; border-radius: 9px 3px 9px 3px;
     display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 14px;
-    background: linear-gradient(135deg, #c9d4ea, #9fb2d4); color: #fff;
+    background: #5b6f91; color: #fff;
     box-shadow: 0 3px 8px rgba(120,140,180,.25);
 }
-.rank-badge.r1 { background: var(--grad-gold); color: #fff; box-shadow: 0 3px 10px rgba(255,159,10,.4); }
-.rank-badge.r2 { background: linear-gradient(135deg, #d8dee9, #aab4c6); color: #fff; }
-.rank-badge.r3 { background: linear-gradient(135deg, #f0b989, #cf8a52); color: #fff; }
+.rank-badge.r1 { background: var(--grad-gold); color: var(--medal-text); box-shadow: 0 3px 10px rgba(255,159,10,.4); }
+.rank-badge.r2 { background: linear-gradient(135deg, #d8dee9, #aab4c6); color: var(--medal-text); }
+.rank-badge.r3 { background: linear-gradient(135deg, #f0b989, #cf8a52); color: var(--medal-text); }
 .rank-row .thumb { width: 110px; aspect-ratio: 16/9; border-radius: 7px; object-fit: cover; flex: 0 0 auto; }
 .rank-info { flex: 1; min-width: 0; }
 .rank-info .t { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rank-info .m { font-size: 12px; color: var(--sub); margin-top: 5px; display: flex; gap: 10px; }
-.rank-info .hot { color: var(--brand); font-weight: 600; }
-.rank-info .d { font-size: 12px; color: var(--sub); margin-top: 4px; height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-info .hot { color: var(--brand-text); font-weight: 600; }
+.rank-info .d { font-size: 15px; color: var(--sub); margin-top: 4px; height: 21px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- 分段控件 ---------- */
 .segmented { display: flex; background: #eef0f6; border-radius: 11px; padding: 3px; margin: 12px; }
@@ -196,14 +207,14 @@ button { font-family: inherit; cursor: pointer; }
     font-size: 13px; color: var(--sub); white-space: nowrap; font-weight: 600; transition: all .25s;
 }
 .segmented button.on {
-    background: #fff; color: var(--brand-deep); font-weight: 700;
+    background: #fff; color: var(--brand-text); font-weight: 700;
     box-shadow: 0 2px 8px rgba(31,36,48,.12);
 }
 
 /* ---------- 分类筛选 ---------- */
 .filter-bar { display: flex; align-items: center; gap: 8px; padding: 10px 15px; background: #fff; }
 .filter-current { flex: 1; font-size: 14px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.filter-bar button { border: 0; background: #fff0f3; color: var(--brand); border-radius: 9px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
+.filter-bar button { border: 0; background: #fff0f3; color: var(--brand-text); border-radius: 9px; padding: 6px 12px; font-size: 13px; font-weight: 600; }
 .filter-panel { background: #fff; padding: 4px 15px 12px; border-top: 1px solid var(--line); }
 .filter-panel.hidden { display: none; }
 .filter-group { display: flex; flex-wrap: wrap; gap: 8px; padding: 7px 0; }
@@ -212,7 +223,7 @@ button { font-family: inherit; cursor: pointer; }
     padding: 7px 13px; font-size: 13px; transition: all .2s;
 }
 .filter-tag.on {
-    background: var(--grad-brand); color: #fff; font-weight: 700;
+    background: var(--grad-cta); color: #fff; font-weight: 700;
     box-shadow: 0 3px 10px rgba(255,77,109,.3);
 }
 
@@ -221,11 +232,11 @@ button { font-family: inherit; cursor: pointer; }
 .date-strip::-webkit-scrollbar { display: none; }
 .date-cell {
     flex: 0 0 56px; display: flex; flex-direction: column; align-items: center; gap: 4px;
-    padding: 9px 0; border-radius: 11px; background: var(--tag-bg); color: #858b9c; font-size: 13px;
+    padding: 9px 0; border-radius: 11px; background: var(--tag-bg); color: var(--sub); font-size: 13px;
     transition: all .2s;
 }
 .date-cell.on {
-    background: var(--grad-brand); color: #fff; font-weight: 700;
+    background: var(--grad-cta); color: #fff; font-weight: 700;
     box-shadow: 0 4px 12px rgba(255,77,109,.32);
 }
 .date-cell .d { font-size: 12px; }
@@ -237,11 +248,11 @@ button { font-family: inherit; cursor: pointer; }
 .list-row .body { flex: 1; min-width: 0; }
 .list-row .body .t { font-size: 15px; font-weight: 600; }
 .list-row .body .meta, .list-row .body .actor, .list-row .body .update { font-size: 12px; color: var(--sub); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list-row .body .update { color: var(--brand-2); }
+.list-row .body .update { color: var(--brand-2-text); }
 .group-title { padding: 14px 15px 6px; color: var(--sub); font-size: 12px; }
 .group { background: #fff; margin: 12px 12px 0; border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow-sm); }
 .group .list-row { cursor: pointer; }
-.group .accessory { color: #c7c7cc; }
+.group .accessory { color: var(--sub); }
 .switch { width: 50px; height: 30px; border-radius: 15px; background: #dfe2ea; position: relative; flex: 0 0 auto; transition: background .25s; }
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.2); transition: transform .25s; }
 .switch.on { background: var(--grad-brand); }
@@ -275,7 +286,7 @@ button { font-family: inherit; cursor: pointer; }
 .my-shortcuts .s:active { opacity: .6; transform: scale(.95); }
 
 /* ---------- 详情页 ---------- */
-.player { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; margin-top: calc(-44px - var(--safe-top)); }
+.player { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; }
 .player video { width: 100%; height: 100%; object-fit: contain; background: #000; }
 .player .poster-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: .5; }
 .play-btn {
@@ -287,7 +298,7 @@ button { font-family: inherit; cursor: pointer; }
 .play-btn:active { transform: translate(-50%,-50%) scale(.92); }
 .detail-info .name { font-size: 20px; font-weight: 800; line-height: 1.3; }
 .detail-info .meta { color: var(--sub); font-size: 12px; margin-top: 7px; line-height: 1.6; }
-.detail-info .desc { margin-top: 10px; font-size: 13px; color: #555b6b; line-height: 1.7; max-height: 64px; overflow: hidden; }
+.detail-info .desc { margin-top: 10px; font-size: 15px; color: #555b6b; line-height: 1.7; max-height: 77px; overflow: hidden; }
 .detail-actions { display: flex; gap: 9px; margin-top: 14px; }
 .detail-actions button {
     flex: 1; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 10px 0;
@@ -295,7 +306,7 @@ button { font-family: inherit; cursor: pointer; }
     color: #555b6b; font-weight: 600; transition: all .2s;
 }
 .detail-actions button.on {
-    color: #fff; border-color: transparent; background: var(--grad-brand);
+    color: #fff; border-color: transparent; background: var(--grad-cta);
     box-shadow: 0 4px 12px rgba(255,77,109,.3);
 }
 .detail-actions button.on img { filter: brightness(0) invert(1); }
@@ -307,7 +318,7 @@ button { font-family: inherit; cursor: pointer; }
     color: #555b6b; font-size: 14px; font-weight: 600; transition: all .2s;
 }
 .ep.on {
-    background: var(--grad-brand); border-color: transparent; color: #fff; font-weight: 700;
+    background: var(--grad-cta); border-color: transparent; color: #fff; font-weight: 700;
     box-shadow: 0 4px 12px rgba(255,77,109,.3);
 }
 
@@ -329,7 +340,7 @@ button { font-family: inherit; cursor: pointer; }
 .sheet-desc { font-size: 14px; line-height: 1.85; color: #555b6b; white-space: pre-wrap; }
 .ad-slot { margin: 12px; min-height: 1px; }
 .ad-placeholder {
-    height: 64px; border: 1px dashed var(--line); border-radius: 10px; color: #b0b0b5;
+    height: 64px; border: 1px dashed var(--line); border-radius: 10px; color: var(--sub);
     display: flex; align-items: center; justify-content: center; font-size: 12px; background: #fafafa;
 }
 
@@ -386,11 +397,11 @@ body.home-page { background: #fff; background-image: none; }
 .home-page .quick-item {
     flex: 1 0 auto; height: 42px; border-radius: 12px;
     flex-direction: row; gap: 8px; padding: 0 14px; font-size: 14px; font-weight: 600; color: #fff;
-    background: var(--grad-cool); box-shadow: 0 4px 12px rgba(91,140,255,.28);
+    background: var(--grad-cta-cool); box-shadow: 0 4px 12px rgba(91,140,255,.28);
 }
-.home-page .quick-item:nth-child(2) { background: var(--grad-warm); box-shadow: 0 4px 12px rgba(255,77,109,.28); }
-.home-page .quick-item:nth-child(3) { background: var(--grad-purple); box-shadow: 0 4px 12px rgba(123,97,255,.28); }
-.home-page .quick-item:nth-child(4) { background: var(--grad-gold); box-shadow: 0 4px 12px rgba(255,159,10,.28); }
+.home-page .quick-item:nth-child(2) { background: var(--grad-cta-warm); box-shadow: 0 4px 12px rgba(255,77,109,.28); }
+.home-page .quick-item:nth-child(3) { background: var(--grad-cta-purple); box-shadow: 0 4px 12px rgba(123,97,255,.28); }
+.home-page .quick-item:nth-child(4) { background: var(--grad-cta-gold); box-shadow: 0 4px 12px rgba(255,159,10,.28); }
 .home-page .quick-item .ico { width: 22px; height: 22px; background: transparent; color: transparent; box-shadow: none; }
 .home-page .quick-item .ico img, .home-page .quick-item img { width: 22px; height: 22px; filter: brightness(0) invert(1); }
 .home-page .quick-item span { color: #fff; }
@@ -401,22 +412,22 @@ body.home-page { background: #fff; background-image: none; }
 .home-page .badges { display: flex; gap: 5px; margin-top: 6px; height: 19px; overflow: hidden; }
 .home-page .badge {
     flex: 0 0 auto; height: 19px; line-height: 19px; padding: 0 8px; border-radius: 5px;
-    font-size: 11px; text-align: center; color: #6b7180; background: #f0f1f6; font-weight: 500;
+    font-size: 12px; text-align: center; color: #666c7a; background: #f0f1f6; font-weight: 500;
 }
-.home-page .badge.score { background: var(--grad-warm); color: #fff; font-weight: 700; }
+.home-page .badge.score { background: var(--grad-cta-warm); color: #fff; font-weight: 700; }
 
 /* 榜单：顶部标签 + 横滑卡片 */
 .home-page .rank-section { padding: 8px 15px 14px; }
 .home-page .rank-tabs { display: flex; align-items: center; height: 44px; }
 .home-page .rank-tabs button {
     flex: 0 0 58px; height: 44px; margin-right: 15px; border: 0; background: transparent;
-    padding: 0; font-size: 14px; color: #8a90a2; white-space: nowrap; font-weight: 600;
+    padding: 0; font-size: 14px; color: var(--sub); white-space: nowrap; font-weight: 600;
 }
 .home-page .rank-tabs button[data-i="3"] { flex-basis: 94px; margin-right: 0; }
-.home-page .rank-tabs button.on { color: var(--brand-deep); font-weight: 800; }
+.home-page .rank-tabs button.on { color: var(--brand-text); font-weight: 800; }
 .home-page .rank-tabs .rank-more {
     flex: 0 0 auto; width: auto; margin: 0 0 0 auto; padding: 0 2px;
-    color: #a6abb8; font-size: 20px; line-height: 44px;
+    color: var(--sub); font-size: 20px; line-height: 44px;
 }
 .home-page .rank-cards {
     display: flex; gap: 9px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px;
@@ -427,11 +438,11 @@ body.home-page { background: #fff; background-image: none; }
 .home-page .rank-card .rank-badge-small {
     position: absolute; left: 0; top: 0; width: 28px; height: 19px; line-height: 19px;
     text-align: center; font-size: 12px; font-weight: 800; color: #fff;
-    background: linear-gradient(135deg, #c9d4ea, #9fb2d4); border-radius: 9px 0 9px 0;
+    background: #5b6f91; border-radius: 9px 0 9px 0;
 }
-.home-page .rank-card .rank-badge-small.r1 { background: var(--grad-gold); }
-.home-page .rank-card .rank-badge-small.r2 { background: linear-gradient(135deg, #d8dee9, #aab4c6); }
-.home-page .rank-card .rank-badge-small.r3 { background: linear-gradient(135deg, #f0b989, #cf8a52); }
+.home-page .rank-card .rank-badge-small.r1 { background: var(--grad-gold); color: var(--medal-text); }
+.home-page .rank-card .rank-badge-small.r2 { background: linear-gradient(135deg, #d8dee9, #aab4c6); color: var(--medal-text); }
+.home-page .rank-card .rank-badge-small.r3 { background: linear-gradient(135deg, #f0b989, #cf8a52); color: var(--medal-text); }
 .home-page .rank-card .card-title { font-size: 13px; text-align: center; margin-top: 6px; }
 .home-page .rank-card .badges { justify-content: center; margin-top: 5px; }
 
@@ -444,7 +455,7 @@ body.home-page { background: #fff; background-image: none; }
     flex: 1; height: 38px; border: 0; border-radius: 10px; background: #f0f1f6;
     color: #555b6b; font-size: 13px; font-weight: 600;
 }
-.home-page .ju-actions button:first-child { background: var(--grad-warm); color: #fff; box-shadow: 0 4px 12px rgba(255,77,109,.28); }
+.home-page .ju-actions button:first-child { background: var(--grad-cta-warm); color: #fff; box-shadow: 0 4px 12px rgba(255,77,109,.28); }
 .home-page .ju-actions button:active { opacity: .85; transform: translateY(1px); }
 
 /* ---------- 通用动效 ---------- */

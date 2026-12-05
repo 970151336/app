@@ -4,6 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>详情</title>
+<!-- 系统分享面板 / 微信等读取的卡片信息，JS 会在详情页加载后按当前影片填充 -->
+<meta property="og:title" content="天堂电影">
+<meta property="og:description" content="">
+<meta property="og:image" content="">
+<meta property="og:url" content="">
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpToast.js"></script>
@@ -59,9 +64,36 @@
 (function () {
     'use strict';
     var $ = function (s) { return document.querySelector(s); };
-    var item = null, currentEp = 1, video = null, playRecorded = false;
+    var item = null, currentEp = 1, video = null, playRecorded = false, triedAlt = false;
+
+    // ===== 分享链接自定义：填你要分享的地址；留空则分享当前详情页完整地址 =====
+    var SHARE_URL = '';
+    // 封面转 File 供系统分享面板作为图片附件（图源无 CORS 时会降级为纯文字分享）
+    var shareCoverFile = null;
 
     function esc(s) { return WLM.esc(s); }
+
+    function prepareShareCover(url) {
+        if (!url || !window.fetch) return;
+        fetch(url, { mode: 'cors' }).then(function (r) {
+            if (!r.ok) throw new Error('cover http ' + r.status);
+            return r.blob();
+        }).then(function (blob) {
+            shareCoverFile = new File([blob], 'cover.jpg', { type: blob.type || 'image/jpeg' });
+        }).catch(function () { shareCoverFile = null; });
+    }
+
+    function fillShareMeta() {
+        var url = SHARE_URL || location.href;
+        var set = function (prop, val) {
+            var m = document.querySelector('meta[property="' + prop + '"]');
+            if (m) m.setAttribute('content', val || '');
+        };
+        set('og:title', item['cgtv@name']);
+        set('og:description', String(item['cgtv@content'] || '').replace(/^\s+/, '').slice(0, 80));
+        set('og:image', item['cgtv@pic']);
+        set('og:url', url);
+    }
 
     function renderInfo() {
         $('#detailName').textContent = item['cgtv@name'];
@@ -104,6 +136,7 @@
 
     function play(ep) {
         currentEp = ep;
+        triedAlt = false;
         // iOS：首次访问播放器时把本剧写入 wlm.play.key（我的观影），切集不重复写入
         if (!playRecorded) { WLM.record('play', item); playRecorded = true; }
         renderEpisodes();
@@ -114,6 +147,15 @@
             video.poster = item['cgtv@pic'];
             video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;background:#000';
             video.addEventListener('error', function () {
+                // 主源不可用时自动切备用镜像，仍失败才提示
+                var alt = WLM.videoUrlAlt(item['cgtv@id'], currentEp);
+                if (!triedAlt && alt && video.src !== alt) {
+                    triedAlt = true;
+                    video.src = alt;
+                    var p = video.play();
+                    if (p && p.catch) p.catch(function () {});
+                    return;
+                }
                 WLM.toast('视频源暂不可用');
             });
             $('#player').appendChild(video);
@@ -140,7 +182,7 @@
         play(+b.dataset.ep);
     });
     $('#allEpisodes').addEventListener('click', function () {
-        openSheet('选集', $('#episodeStrip').innerHTML);
+        openSheet('选集', '<div class="ep-grid">' + $('#episodeStrip').innerHTML + '</div>');
     });
     $('#sheetBody').addEventListener('click', function (e) {
         var b = e.target.closest('[data-ep]');
@@ -166,10 +208,34 @@
     });
     $('#shareBtn').addEventListener('click', function () {
         WLM.record('share', item); // 与原生一致：分享面板弹出即写入 wlm.share.key
-        // 分享动作由外链页面执行，弹窗加载该链接，顶部有关闭按钮
-        openSheet('分享', '<iframe class="share-frame" src="https://970151336.github.io/files/test/share.html" ' +
-            'allow="clipboard-write; web-share" referrerpolicy="no-referrer-when-downgrade"></iframe>');
+        var title = item['cgtv@name'] + ' - 天堂电影';
+        var url = SHARE_URL || location.href;
+        var payload = { title: title, text: String(item['cgtv@content'] || '').replace(/^\s+/, '').slice(0, 80), url: url };
+
+        if (navigator.share) {
+            // 支持带图分享时把封面作为附件；iOS 会显示系统分享面板（微信/朋友圈/拷贝等）
+            if (shareCoverFile && navigator.canShare && navigator.canShare({ files: [shareCoverFile] })) {
+                payload.files = [shareCoverFile];
+            }
+            navigator.share(payload).catch(function (e) {
+                if (e && e.name === 'AbortError') return; // 用户主动取消
+                fallbackShare(title, url);
+            });
+        } else {
+            fallbackShare(title, url);
+        }
     });
+
+    function fallbackShare(title, url) {
+        var text = title + ' ' + url;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(function () {
+                WLM.toast('标题与链接已复制，可直接粘贴分享');
+            }).catch(function () { WLM.toast('当前环境不支持系统分享'); });
+        } else {
+            WLM.toast('当前环境不支持系统分享');
+        }
+    }
     $('#refreshMore').addEventListener('click', function () {
         // iOS WLMDetailMoreCell 的“换一换”：重新随机 6 条
         var items = WLM.refreshCache('detail.more', item['cgtv@id'], 6).filter(function (it) {
@@ -204,6 +270,8 @@
             if (!item) return;
             if (typeof MpSetNavTitle === 'function') MpSetNavTitle(item['cgtv@name']);
             renderInfo();
+            fillShareMeta();
+            prepareShareCover(item['cgtv@pic']);
             renderEpisodes();
             renderMore();
             loadNativeAd();
