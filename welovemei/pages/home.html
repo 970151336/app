@@ -15,7 +15,7 @@
     <div class="search-wrap">
         <div class="search-box">
             <span>🔍</span>
-            <input id="searchInput" type="search" placeholder="星期三" confirm-type="search">
+            <input id="searchInput" type="search" enterkeyhint="search" inputmode="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="星期三" confirm-type="search">
         </div>
         <div class="top-btns">
             <button class="top-btn" id="collectBtn" title="我的收藏"><img src="../assets/collect.png"></button>
@@ -81,13 +81,23 @@
     document.getElementById('searchInput').placeholder = '星期三';
 
     // 与 iOS 一致：搜索按钮 push 列表页，标题为搜索词（原生版不真正过滤数据）
+    var lastSearchAt = 0;
+    function submitSearch(input) {
+        // iOS 上点「搜索」键会先触发 keydown(Enter) 再触发 search 事件，做一次去抖，避免跳两次
+        var now = Date.now();
+        if (now - lastSearchAt < 400) return;
+        lastSearchAt = now;
+        var q = input.value.trim();
+        WLM.goList(q || '搜索', '', { q: q });
+        input.blur();
+    }
     $('#searchInput').addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.keyCode === 13) {
-            var q = this.value.trim();
-            WLM.goList(q || '搜索', '', { q: q });
-            this.blur();
+            e.preventDefault();
+            submitSearch(this);
         }
     });
+    $('#searchInput').addEventListener('search', function () { submitSearch(this); });
     $('#collectBtn').addEventListener('click', function () { WLM.goList('我的收藏', 'collect'); });
     $('#recentBtn').addEventListener('click', function () { WLM.goList('我的观影', 'play'); });
 
