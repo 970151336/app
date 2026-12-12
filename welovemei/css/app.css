@@ -352,9 +352,9 @@ body.list-page .section { margin-top: 12px !important; }
 /* 广告位：默认高度 0，由 MpKit 成功回调或演示占位设置真实高度 */
 .ad-slot {
     overflow: scroll; -webkit-overflow-scrolling: touch;
-    margin: 14px; background-color: #1a1a22;
+    margin: 14px; background-color: #fff;
     /* 发丝级边框：0.5px + 极低透明度，只留一点轮廓，不抢内容视线 */
-    border: .5px solid rgba(255,255,255,.07); border-radius: 10px;
+    border: .5px solid rgba(31,36,48,.08); border-radius: 10px;
     height: 0; color: #9a9aa6; font-size: 11.5px;
 }
 .ad-slot::-webkit-scrollbar { display: none; }
