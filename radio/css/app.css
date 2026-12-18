@@ -237,5 +237,22 @@ input,textarea{font-family:inherit}
 .empty button{margin-top:18px;padding:10px 26px;border-radius:20px;background:var(--accent);color:#fff;font-size:13px;font-weight:600}
 
 /* ---------- 广告位 ---------- */
-.ad-slot{margin:14px 0;overflow:hidden}
-.ad-placeholder{width:100%;min-height:72px;display:flex;align-items:center;justify-content:center;color:var(--faint);font-size:12px;border-radius:16px;background:var(--card)}
+/* 广告位：默认高度 0，由 MpKit 成功回调或演示占位设置真实高度 */
+.ad-slot {
+    overflow: scroll; -webkit-overflow-scrolling: touch;
+    margin: 14px; background-color: #fff;
+    /* 发丝级边框：0.5px + 极低透明度，只留一点轮廓，不抢内容视线 */
+    border: .5px solid rgba(31,36,48,.08); border-radius: 10px;
+    height: 0; color: #9a9aa6; font-size: 11.5px;
+}
+.ad-slot::-webkit-scrollbar { display: none; }
+/* 空广告位（高度为 0 / 未赋值）不描边、不留外边距 */
+.ad-slot:where(:not([style])),
+.ad-slot[style*="height: 0"],
+.ad-slot[style*="height:0"] {
+    border: none !important; margin-top: 0; margin-bottom: 0;
+}
+.ad-placeholder {
+    height: 64px; border: 1px dashed var(--line); border-radius: 10px; color: var(--sub);
+    display: flex; align-items: center; justify-content: center; font-size: 12px; background: #fafafa;
+}
