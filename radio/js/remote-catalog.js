@@ -14,7 +14,7 @@
 (function (w) {
   'use strict';
 
-  var M3U_URL = 'https://gh-proxy.com/raw.githubusercontent.com/970151336/task/main/data/liveradio.m3u';
+  var M3U_URL = 'https://970151336.github.io/task/data/liveradio.m3u';
 
   var CAT_RULES = [
     ['交通', ['交通', '路况', '汽车', '出行', '高速', 'traffic', 'auto', 'car', 'transport']],
