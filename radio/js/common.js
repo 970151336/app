@@ -77,11 +77,15 @@
     var logoInner = s.logo
       ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
       : s.letter;
+    /* 第二行：类型 · 地区 · 语言 + 热度（热度紧跟文案后面，不再贴右侧动画点）
+       不再前置真实频段，把宽度让给类型/地区/语言，避免文案总是被省略号截断 */
+    var sub = [s.host, s.area, s.lang];
     return '<div class="station' + (isCur ? ' playing' : '') + '" onclick="' + (delMode ? '' : 'RadioUI.playStation(' + s.id + ')') + '">' +
       '<div class="logo" data-fallback="' + S.esc(s.letter) + '" style="background:' + S.grad(s.color) + '">' + logoInner + '</div>' +
-      '<div class="info"><b>' + s.name + (isCur ? '<span class="badge-live">播放中</span>' : '') + '</b><p>' + s.host + ' · ' + s.area + ' · ' + s.lang + '</p></div>' +
-      '<div class="meta"><div class="freq">' + s.freq + '</div><div class="votes"><span class="material-icons">local_fire_department</span>' + S.fmtVotes(s.votes) + '</div></div>' +
-      '<div class="eq' + (isCur ? ' playing' : '') + '"><i></i><i></i><i></i></div>' +
+      '<div class="info"><b>' + s.name + (isCur ? '<span class="badge-live">播放中</span>' : '') + '</b>' +
+        '<p class="sub-row"><span class="sub-txt">' + sub.join(' · ') + '</span>' +
+        '<span class="votes"><span class="material-icons">local_fire_department</span>' + S.fmtVotes(s.votes) + '</span></p></div>' +
+      '<div class="eq live' + (isCur ? ' playing' : '') + '"><i></i><i></i><i></i></div>' +
       favBtn +
       '<span class="material-icons row-go" onclick="event.stopPropagation();RadioPage.openDetail(' + s.id + ')" aria-label="查看详情">chevron_right</span>' +
       '</div>';

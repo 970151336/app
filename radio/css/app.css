@@ -94,7 +94,7 @@ input,textarea{font-family:inherit}
 .filter-label{font-size:12px;color:var(--faint);margin:10px 0 6px;font-weight:600}
 
 /* 电台列表行 */
-.station{display:flex;align-items:center;gap:12px;padding:12px;border-radius:16px;background:var(--card);margin-bottom:10px;cursor:pointer;transition:transform .15s}
+.station{display:flex;align-items:center;gap:10px;padding:12px;padding-right: 8px;border-radius:16px;background:var(--card);margin-bottom:10px;cursor:pointer;transition:transform .15s}
 .station:active{transform:scale(.98)}
 .station.playing{outline:1.5px solid var(--accent)}
 .logo{width:50px;height:50px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:17px;font-weight:800;color:#fff;flex-shrink:0;text-shadow:0 1px 3px rgba(0,0,0,.3);letter-spacing:.5px;overflow:hidden}
@@ -104,19 +104,20 @@ input,textarea{font-family:inherit}
 .station .info{flex:1;min-width:0}
 .station .info b{display:block;font-size:15px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .station .info p{color:var(--sub);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.station .meta{text-align:right;flex-shrink:0}
-.station .meta .freq{color:var(--accent2);font-size:12px;font-weight:700}
-.station .meta .votes{color:var(--faint);font-size:11px;margin-top:3px;display:flex;align-items:center;justify-content:flex-end;gap:2px}
-.station .meta .votes .material-icons{font-size:12px}
-.row-heart{color:var(--faint);font-size:20px;cursor:pointer;flex-shrink:0;width:28px;text-align:center}
+.station .info p.sub-row{display:flex;align-items:center;justify-content:flex-start;gap:10px;overflow:visible}
+/* 文案不撑满：热度紧跟在文案后面；文案超长时只压缩文案自身并省略，热度仍贴在省略号后 */
+.station .info .sub-txt{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.station .info .votes{flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;color:var(--faint);font-size:11px}
+.station .info .votes .material-icons{font-size:12px}
+.row-heart{color:var(--faint);font-size:20px;cursor:pointer;flex-shrink:0;width:22px;text-align:center}
 .row-heart.faved{color:var(--red)}
-.row-go{color:var(--faint);font-size:22px;cursor:pointer;flex-shrink:0;width:20px;text-align:center;opacity:.65}
+.row-go{color:var(--faint);font-size:22px;cursor:pointer;flex-shrink:0;width:16px;text-align:center;opacity:.65}
 .station:active .row-go{opacity:1}
-.eq{display:flex;align-items:flex-end;gap:2px;height:16px;width:16px;flex-shrink:0}
-.eq i{width:3px;background:var(--accent);border-radius:2px;height:30%;animation:eqb .9s ease-in-out infinite;animation-play-state:paused}
-.eq.playing i{animation-play-state:running}
+.eq{display:flex;align-items:flex-end;gap:2px;height:14px;width:12px;flex-shrink:0}
+.eq i{width:3px;height:100%;background:var(--accent);border-radius:2px;transform-origin:bottom;transform:scaleY(.3);animation:eqb .9s ease-in-out infinite;animation-play-state:paused}
+.eq.playing i,.eq.live i{animation-play-state:running}
 .eq i:nth-child(2){animation-delay:.25s}.eq i:nth-child(3){animation-delay:.5s}
-@keyframes eqb{0%,100%{height:25%}50%{height:100%}}
+@keyframes eqb{0%,100%{transform:scaleY(.25)}50%{transform:scaleY(1)}}
 .badge-live{font-size:9px;color:var(--green);border:1px solid var(--green);padding:0 5px;border-radius:6px;font-weight:700;margin-left:6px;vertical-align:2px}
 
 /* 推荐横滑卡片 */

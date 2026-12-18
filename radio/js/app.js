@@ -41,6 +41,50 @@
     var nativeTimer = null;     // 原生 HLS 负载检测超时
     var pausedByUser = false;   // 用户主动暂停：暂停期间的 stalled/waiting 不算缓冲
 
+    /* ---------------- 系统媒体控制（锁屏 / 控制中心 / 耳机按键） ----------------
+     * Safari / iOS 锁屏「正在播放」卡片读的是 MediaSession：
+     *   title   = 当前播放的电台名称（第一行大字）
+     *   artist  = 应用名称「声波电台」（第二行）
+     *   album   = 类型 · 地区（第三行）
+     *   artwork = 电台台标，缺失时用应用图标兜底
+     * 不设置时锁屏第一行只会显示网页/应用名，看不到正在播哪个台。 */
+    var APP_NAME = '声波电台';
+    function mediaAbs(u) { try { return new URL(u, w.location.href).href; } catch (e) { return u; } }
+    function mediaSession() {
+      try { return (w.navigator && 'mediaSession' in w.navigator) ? w.navigator.mediaSession : null; } catch (e) { return null; }
+    }
+    function setMediaState(st) {
+      var ms = mediaSession();
+      if (!ms) return;
+      try { ms.playbackState = st; } catch (e) {}
+    }
+    function updateMediaSession(s) {
+      var ms = mediaSession();
+      if (!ms || !s || typeof w.MediaMetadata !== 'function') return;
+      try {
+        var art = [];
+        if (s.logo) art.push({ src: mediaAbs(S.logoUrl(s.logo)) });
+        art.push({ src: mediaAbs('static/icons/icon-512.png'), sizes: '512x512', type: 'image/png' });
+        ms.metadata = new w.MediaMetadata({
+          title: APP_NAME,
+          artist: s.name,
+          album: s.host + ' · ' + s.area,
+          artwork: art
+        });
+      } catch (e) {}
+    }
+    function bindMediaSession() {
+      var ms = mediaSession();
+      if (!ms || typeof ms.setActionHandler !== 'function') return;
+      var set = function (action, fn) { try { ms.setActionHandler(action, fn); } catch (e) {} };
+      set('play', function () { if (!state.playing) togglePlay(); });
+      set('pause', function () { if (state.playing) togglePlay(); });
+      set('stop', function () { if (state.playing) togglePlay(); });
+      set('previoustrack', function () { prevStation(); });
+      set('nexttrack', function () { nextStation(); });
+    }
+    bindMediaSession();
+
     function detachHls() {
       if (hls) { try { hls.stopLoad(); } catch (e) {} try { hls.destroy(); } catch (e) {} hls = null; }
     }
@@ -63,6 +107,7 @@
     function onStreamError() {
       clearNativeTimer();
       state.loading = false; state.error = true; state.playing = false;
+      setMediaState('none');
       stopProg(); stopMinuteCount(); updatePlayUI(); refreshPages();
     }
 
@@ -111,6 +156,9 @@
       audio.addEventListener('playing', function () {
         clearNativeTimer();
         state.playing = true; state.loading = false; state.error = false;
+        var cur = D.byId(state.current);
+        if (cur) updateMediaSession(cur);   // 兜底：恢复播放/热更新后补齐锁屏元数据
+        setMediaState('playing');
         updatePlayUI(); startProg(); startMinuteCount(); refreshPages();
       });
       // 直播流会周期性触发 waiting/stalled（拉下一个分片的间隙），属正常现象。
@@ -244,6 +292,7 @@
       state.current = id; state.error = false; state.loading = true; state.playing = false; state.sec = 0;
       S.pushHistory(id);
       updatePlayerStatic(s);
+      updateMediaSession(s); setMediaState('paused');   // 起播前先写好锁屏卡片：电台名 / 应用名 / 台标
       updatePlayUI();
       $('mini').classList.add('show');
       refreshPages();
@@ -266,6 +315,7 @@
         pausedByUser = true;
         state.playing = false; state.loading = false;
         audio.pause(); stopProg(); stopMinuteCount();
+        setMediaState('paused');
       } else {
         // 恢复播放：清标记，直接续播已缓冲的流
         pausedByUser = false;
@@ -420,7 +470,7 @@
           if (state.timerLeft <= 0) {
             clearInterval(state.timerInt); state.timerInt = null;
             state.timerMin = 0; state.timerLeft = 0;
-            if (state.playing) { state.playing = false; audio.pause(); updatePlayUI(); stopProg(); stopMinuteCount(); refreshPages(); }
+            if (state.playing) { state.playing = false; audio.pause(); setMediaState('paused'); updatePlayUI(); stopProg(); stopMinuteCount(); refreshPages(); }
             updateTimerUI(); toast('定时时间到，已停止播放，晚安');
           } else updateTimerUI();
         }, 1000);
