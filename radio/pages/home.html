@@ -23,7 +23,9 @@
   <div id="hotList"></div>
 
   <!-- 广告位：原生桥接失败时降级 mock 横幅 -->
-  <div class="ad-slot" id="homeAd" data-intercept></div>
+  <div class="ad-slot" id="homeAd" data-intercept="true">
+    <div style="width: 101%; height: 100%; display:flex; align-items:center; justify-content:center;">Ad loading...</div>
+  </div>
 
   <div class="sec-head"><h3>为你推荐</h3><span class="more" onclick="HomePage.reshuffleRec()"><span class="material-icons">refresh</span>换一批</span></div>
   <div class="h-scroll" id="recCards"></div>
