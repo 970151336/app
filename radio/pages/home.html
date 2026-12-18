@@ -87,7 +87,7 @@
     take(null);
     if (!take(function (s) { return s.cat === '新闻'; })) take(null);
     if (!take(function (s) { return s.lang === '粤语' || s.cat === '音乐'; })) take(null);
-    while (out.length < 3 && pool.length > out.length) take(null);
+    while (out.length < 5 && pool.length > out.length) take(null);
     return out;
   }
   function pickHot() {
