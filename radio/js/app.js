@@ -507,8 +507,9 @@
     }
 
     /* 构造分享链接：指向当前电台详情页的绝对地址 */
-    function buildShareUrl() {
-      var id = state.current;
+    function buildShareUrl(sid) {
+      // sid 可指定分享哪个台（详情页分享自己页面的电台）；不传则分享当前在播台
+      var id = (sid === undefined || sid === null || sid === '') ? state.current : sid;
       var href = w.location.href.split(/[?#]/)[0];       // 去掉查询与 hash
       var dir = href.replace(/\/[^/]*$/, '/');           // 当前所在目录
       var page = /\/pages\/$/.test(dir) ? 'detail.html' : 'pages/detail.html';
@@ -544,10 +545,11 @@
       copyText(url).then(function () { toast('链接已复制到剪贴板'); })
         .catch(function () { toast('复制失败，请长按链接手动复制'); });
     }
-    function doShare(ch) {
+    function doShare(ch, sid) {
       closeSheets();
-      var s = D.byId(state.current);
-      var url = buildShareUrl();
+      var id = (sid === undefined || sid === null || sid === '') ? state.current : sid;
+      var s = D.byId(id);
+      var url = buildShareUrl(id);
       var title = (s ? s.name : '声波电台') + ' · 声波电台';
       var text = s ? '我在声波电台收听「' + s.name + '」，推荐给你～' : '发现一个好用的电台 App：声波电台';
       var nav = w.navigator;

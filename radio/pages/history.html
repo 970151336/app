@@ -55,7 +55,9 @@
     onLoad: function () {
       render();
       if (window.MpSetNavRightBar) {
-        MpSetNavRightBar('<div class="barItem" onclick="HistoryPage.askClear()" style="font-size:14px;color:var(--accent);padding:6px 4px">清空</div>');
+        /* 导航栏在路由 srcdoc 窗口里，直接写 HistoryPage.askClear() 那里取不到页面全局；
+           从导航窗口的 child frame（本页）里找 HistoryPage 再调用 */
+        MpSetNavRightBar('<div class="barItem" onclick="(function(w){for(var i=0;i<w.frames.length;i++){try{var F=w.frames[i];if(F.HistoryPage){F.HistoryPage.askClear();return;}}catch(e){}}if(w.parent){try{var P=w.parent;if(P.HistoryPage){P.HistoryPage.askClear();return;}}catch(e){}}if(w.HistoryPage)w.HistoryPage.askClear();})(window)" style="font-size:14px;color:var(--accent);padding:6px 4px">清空</div>');
       }
     },
     onShow: render

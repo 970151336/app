@@ -87,7 +87,12 @@
     onLoad: function () {
       render();
       if (window.MpSetNavRightBar) {
-        MpSetNavRightBar('<div class="barItem" onclick="RadioUI.doShare(\'微信好友\')" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--accent)" aria-label="分享"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m0 0L8 7m4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></div>');
+        /* 注意：导航栏 DOM 在路由 srcdoc 窗口里，内联 onclick 的执行作用域是那个窗口，
+           那里没有 RadioUI / DetailPage 等页面全局 → 以前写 RadioUI.doShare(...) 点击直接报
+           "RadioUI is not defined" 没反应。改为沿 parent 链找到外壳的 RadioUI 再调用，
+           并把本页电台 id 传进去，保证分享的是详情页这个台（即使没在播放）。 */
+        var sid = currentId();
+        MpSetNavRightBar('<div class="barItem" onclick="(function(w){for(var i=0;i<6;i++){if(!w)return;var R=w.RadioUI;if(R){if(typeof R.doShare===\'function\'){R.doShare(\'微信好友\',' + sid + ');return;}}w=w.parent;}})(window)" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--accent)" aria-label="分享"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m0 0L8 7m4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></div>');
       }
     },
     onShow: render
