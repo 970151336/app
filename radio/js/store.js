@@ -57,12 +57,28 @@
     var t = todayStr();
     if (state.minutesDate !== t) { state.minutesDate = t; state.minutes = 0; }
   }
-  /* 收听满 1 分钟调用：只累加今天，返回今日最新分钟数 */
+  /* 收听满 1 分钟调用：只累加今天，返回今日最新分钟数。
+     分钟数只由外壳这个唯一写入者落库，不放进通用 save()，
+     避免其它 iframe（我的页切主题、搜索页记历史等）拿自己过期的 state.minutes 把今日时长覆盖回旧值。 */
   function addMinute() {
     ensureToday();
     state.minutes++;
-    save();
+    write(KEYS.minutes, { date: state.minutesDate, min: state.minutes });
     return state.minutes;
+  }
+
+  /* 搜索历史同样独立读写，避免整份 save() 互相覆盖 */
+  function pushSearch(q) {
+    q = String(q || '').trim(); if (!q) return;
+    var cur = read(KEYS.searchHist, []);
+    if (!Array.isArray(cur)) cur = [];
+    var next = [q].concat(cur.filter(function (w) { return w !== q; })).slice(0, 8);
+    state.searchHist = next;
+    write(KEYS.searchHist, next);
+  }
+  function clearSearchHist() {
+    state.searchHist = [];
+    write(KEYS.searchHist, []);
   }
 
   function save() {
@@ -70,8 +86,6 @@
     write(KEYS.hist, state.hist);
     write(KEYS.searchHist, state.searchHist);
     write(KEYS.comments, state.comments);
-    ensureToday();
-    write(KEYS.minutes, { date: state.minutesDate, min: state.minutes });
     write(KEYS.dark, state.dark);
     write(KEYS.quality, state.quality);
     write(KEYS.volume, state.volume);
@@ -126,7 +140,7 @@
 
   w.RadioStore = {
     state: state, KEYS: KEYS, save: save, sync: sync,
-    addMinute: addMinute, todayStr: todayStr,
+    addMinute: addMinute, todayStr: todayStr, pushSearch: pushSearch, clearSearchHist: clearSearchHist,
     esc: esc, param: param, fmtVotes: fmtVotes, fmt: fmt, onlineOf: onlineOf, grad: grad, logoUrl: logoUrl, nowLabel: nowLabel,
     toggleFav: toggleFav, hasFav: hasFav, pushHistory: pushHistory
   };

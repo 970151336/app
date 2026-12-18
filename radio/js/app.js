@@ -9,7 +9,7 @@
   'use strict';
 
   /* 外壳自身依赖：数据层 / 状态层，按序动态注入（入口只引框架库与本控制器） */
-  var DEPS = ['js/remote-catalog.js?v=20261218', 'js/data.js?v=20261218', 'js/store.js?v=20261218d'];
+  var DEPS = ['js/remote-catalog.js?v=20261218', 'js/data.js?v=20261218', 'js/store.js?v=20261218e'];
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
@@ -397,12 +397,17 @@
       }, 1000);
     }
     function stopProg() { clearInterval(progTimer); progTimer = null; }
-    /* 把今日分钟数同步到「我的」页的统计卡（页面在 iframe 里，逐个窗口更新） */
+    /* 把今日分钟数实时同步到「我的」页（页面在 iframe 里，逐个窗口更新）：
+       整页 refresh 会重新从 localStorage 读分钟数，并同步刷新缓存大小显示；
+       同时更新该页内存里的 state.minutes，避免它之后保存其它设置时用旧值。 */
     function flushMinuteStat(m) {
       forEachPageWin(function (win) {
         try {
           var el = win.document && win.document.getElementById('statMin');
-          if (el) el.textContent = m;
+          if (!el) return;
+          if (win.RadioStore && win.RadioStore.state) win.RadioStore.state.minutes = m;
+          if (win.RadioPage && typeof win.RadioPage.refresh === 'function') win.RadioPage.refresh();
+          else el.textContent = m;
         } catch (e) {}
       });
     }

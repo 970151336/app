@@ -11,7 +11,7 @@
 <div class="page-scroll sub">
   <div class="search-box" style="margin-bottom:14px">
     <span class="material-icons">search</span>
-    <input id="searchInput" type="text" placeholder="电台名称、节目、主播" oninput="SearchPage.doSearch(this.value)">
+    <input id="searchInput" type="text" placeholder="电台名称、节目、主播" oninput="SearchPage.onInput(this.value)" onkeydown="SearchPage.onKey(event)" autocomplete="off">
     <span class="material-icons" style="cursor:pointer" onclick="SearchPage.clearInput()">cancel</span>
   </div>
 
@@ -29,7 +29,7 @@
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
 <script src="../js/remote-catalog.js?v=20261218c"></script>
 <script src="../js/data.js?v=20261218c"></script>
-<script src="../js/store.js?v=20261218d"></script>
+<script src="../js/store.js?v=20261218e"></script>
 <script src="../js/common.js?v=20261218f"></script>
 <script src="../js/ad.js?v=20261218c"></script>
 <script>
@@ -53,11 +53,12 @@
       : '<div style="font-size:12px;color:var(--faint)">暂无搜索历史</div>';
   }
 
+  var debTimer = null;
   function commit(q) {
-    q = q.trim(); if (!q) return;
-    state.searchHist = [q].concat(state.searchHist.filter(function (w) { return w !== q; })).slice(0, 8);
-    S.save();
+    q = String(q || '').trim(); if (!q) return;
+    S.pushSearch(q);
   }
+  function cancelDebounce() { clearTimeout(debTimer); debTimer = null; }
 
   function doSearch(q) {
     q = q.trim();
@@ -78,18 +79,33 @@
   }
 
   window.SearchPage = {
-    searchWord: function (w) { $('searchInput').value = w; commit(w); doSearch(w); },
+    searchWord: function (w) { cancelDebounce(); $('searchInput').value = w; commit(w); doSearch(w); },
+    /* 输入即出结果；停顿 600ms 后把关键词记入搜索历史（只搜到一半的临时前缀不记） */
+    onInput: function (q) {
+      doSearch(q);
+      cancelDebounce();
+      var v = String(q || '').trim();
+      if (!v) return;
+      debTimer = setTimeout(function () { commit($('searchInput').value); }, 600);
+    },
+    onKey: function (e) {
+      if (e.key === 'Enter') { cancelDebounce(); commit($('searchInput').value); doSearch($('searchInput').value); }
+    },
     doSearch: doSearch,
     clearInput: function () {
+      cancelDebounce();
       $('searchInput').value = '';
       $('searchDefault').style.display = 'block';
       $('searchResult').style.display = 'none';
+      renderDefault();   // 重新读搜索历史，刚搜过的词立刻出现在「搜索历史」里
     },
-    clearHistory: function () { state.searchHist = []; S.save(); renderDefault(); RadioUI.toast('已清空搜索历史'); }
+    clearHistory: function () { S.clearSearchHist(); renderDefault(); RadioUI.toast('已清空搜索历史'); }
   };
 
   document.addEventListener('keydown', function (e) {
-    if (e.key === 'Enter') { commit($('searchInput').value); doSearch($('searchInput').value); }
+    if (e.key === 'Enter' && document.activeElement === $('searchInput')) {
+      cancelDebounce(); commit($('searchInput').value); doSearch($('searchInput').value);
+    }
   });
 
   window.RadioPage = {
