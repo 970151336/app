@@ -130,7 +130,7 @@ input,textarea{font-family:inherit}
 .rec-reason{font-size:10px;color:var(--faint);margin-top:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-name{font-size:13px;font-weight:600;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rec-sub{font-size:11px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.live-dot{width:6px;height:6px;border-radius:50%;background:var(--red);animation:blink 1.2s infinite;display:inline-block}
+.live-dot{width:6px;height:6px;border-radius:50%;background:var(--green);animation:blink 1.2s infinite;display:inline-block}
 @keyframes blink{50%{opacity:.25}}
 
 /* ---------- 子页面头部 ---------- */
