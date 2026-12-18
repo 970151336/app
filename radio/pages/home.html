@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>首页</title>
+<link rel="stylesheet" href="../css/material-icons.css">
+<link rel="stylesheet" href="../css/app.css?v=20261214">
+</head>
+<body>
+<div class="page-scroll">
+  <div class="head-row">
+    <div><div class="lg-title">声波电台</div><div class="lg-sub" id="greeting">今天想听点什么？</div></div>
+    <div class="icon-btn press" onclick="RadioUI.goSearch()"><span class="material-icons">search</span></div>
+  </div>
+  <div class="search-pill press" onclick="RadioUI.goSearch()"><span class="material-icons">search</span>搜索电台 / 节目 / 主播</div>
+  <div class="banner" id="banner"></div>
+
+  <div class="sec-head"><h3>热门分类</h3><span class="more" onclick="RadioUI.switchTab(1)">全部分类<span class="material-icons">chevron_right</span></span></div>
+  <div class="chip-row" id="homeCats"></div>
+
+  <div class="sec-head"><h3>热门电台</h3><span class="more" onclick="RadioUI.switchTab(1)">查看更多<span class="material-icons">chevron_right</span></span></div>
+  <div id="hotList"></div>
+
+  <!-- 广告位：原生桥接失败时降级 mock 横幅 -->
+  <div class="ad-slot" id="homeAd" data-intercept></div>
+
+  <div class="sec-head"><h3>为你推荐</h3><span class="more" onclick="HomePage.reshuffleRec()"><span class="material-icons">refresh</span>换一批</span></div>
+  <div class="h-scroll" id="recCards"></div>
+
+  <div class="sec-head"><h3>最近收听</h3><span class="more" onclick="RadioUI.goHistory()">全部<span class="material-icons">chevron_right</span></span></div>
+  <div id="recentList"></div>
+</div>
+
+<script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
+<script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
+<script src="../js/remote-catalog.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
+  var $ = function (id) { return document.getElementById(id); };
+  var slide = 0, slideInt = null, track = null;
+  var startX = 0, startY = 0, curDx = 0, dragging = false;
+
+  function renderBanner() {
+    $('banner').innerHTML =
+      '<div class="banner-track" id="bannerTrack">' + D.BANNERS.map(function (b, i) {
+        return '<div class="slide" style="background:linear-gradient(120deg,' + b.c[0] + ',' + b.c[1] + ')" onclick="RadioUI.playStation(' + b.sid + ')">' +
+          '<span class="tag">' + b.tag + '</span><h2>' + b.title + '</h2><p>' + b.sub + '</p><span class="material-icons">' + b.icon + '</span></div>';
+      }).join('') + '</div>' +
+      '<div class="dots">' + D.BANNERS.map(function (_, i) {
+        return '<i class="' + (i === slide ? 'on' : '') + '" onclick="event.stopPropagation();HomePage.goSlide(' + i + ')"></i>';
+      }).join('') + '</div>';
+    track = $('bannerTrack');
+    applySlide(true);
+  }
+
+  function applySlide(animate) {
+    if (!track) return;
+    track.style.transition = animate === false ? 'none' : '';
+    track.style.transform = 'translateX(-' + (slide * 100) + '%)';
+    document.querySelectorAll('#banner .dots i').forEach(function (d, i) { d.classList.toggle('on', i === slide); });
+  }
+
+  function renderCats() {
+    $('homeCats').innerHTML = D.CATS.slice(1).map(function (c) {
+      return '<span class="chip" onclick="HomePage.gotoCat(\'' + c + '\')">' + c + '</span>';
+    }).join('');
+  }
+
+  function hotStations() {
+    return D.STATIONS.slice().sort(function (a, b) { return b.votes - a.votes; }).slice(0, 6);
+  }
+
+  function renderHot() { S.sync(); RadioUI.renderList('hotList', hotStations()); }
+
+  function renderRec() {
+    var sorted = D.STATIONS.slice().sort(function (a, b) { return b.votes - a.votes; });
+    var html = '';
+    for (var i = 0; i < 6; i++) {
+      var s = sorted[(i + state.recSeed) % sorted.length];
+      if (!s) continue;
+      var reason = (D.REASON_BY_CAT && D.REASON_BY_CAT[s.cat]) || '为你推荐';
+      var artInner = '<span class="ra-fb">' + s.letter + '</span>' + (s.logo ? '<img src="' + S.esc(s.logo) + '" alt="" onerror="this.remove()">' : '');
+      html += '<div class="rec-card press" onclick="RadioPage.openDetail(' + s.id + ')">' +
+        '<div class="rec-art" style="background:' + S.grad(s.color) + '"><span class="live"><span class="live-dot"></span>LIVE</span>' + artInner + '</div>' +
+        '<div class="rec-reason">' + reason + '</div>' +
+        '<div class="rec-name">' + s.name + '</div><div class="rec-sub">' + s.freq + ' · ' + S.fmtVotes(S.onlineOf(s)) + ' 人在听</div></div>';
+    }
+    $('recCards').innerHTML = html;
+  }
+
+  function renderRecent() {
+    S.sync();
+    var ids = state.hist.map(function (h) { return h.sid; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 3);
+    var rows = ids.map(function (id) { var s = D.byId(id); return s ? RadioUI.stationRow(s) : ''; }).join('');
+    $('recentList').innerHTML = rows
+      ? rows
+      : '<div class="empty" style="padding:24px"><span class="material-icons" style="font-size:40px">history</span><div class="d">还没有收听记录，去挑一个电台吧</div></div>';
+  }
+
+  function renderAll() {
+    $('greeting').textContent = RadioUI.greeting();
+    renderBanner(); renderCats(); renderHot(); renderRec(); renderRecent();
+  }
+
+  function goSlide(i) {
+    slide = (i + D.BANNERS.length) % D.BANNERS.length;
+    applySlide(true); restartSlide();
+  }
+
+  function restartSlide() {
+    clearInterval(slideInt);
+    slideInt = setInterval(function () { goSlide(slide + 1); }, 4000);
+  }
+
+  function bindSwipe() {
+    var banner = $('banner');
+    if (!banner) return;
+    banner.addEventListener('touchstart', function (e) {
+      dragging = true;
+      startX = e.touches[0].clientX; startY = e.touches[0].clientY;
+      curDx = 0;
+      if (track) track.style.transition = 'none';
+      clearInterval(slideInt);
+    }, {passive: true});
+    banner.addEventListener('touchmove', function (e) {
+      if (!dragging) return;
+      var dx = e.touches[0].clientX - startX;
+      var dy = e.touches[0].clientY - startY;
+      if (Math.abs(dx) > Math.abs(dy)) {
+        e.preventDefault();
+        curDx = dx;
+        if (track) track.style.transform = 'translateX(calc(-' + (slide * 100) + '% + ' + dx + 'px))';
+      }
+    }, {passive: false});
+    banner.addEventListener('touchend', function () {
+      if (!dragging) return;
+      dragging = false;
+      var w = banner.offsetWidth || 1;
+      var threshold = w * 0.18;
+      if (curDx < -threshold) goSlide(slide + 1);
+      else if (curDx > threshold) goSlide(slide - 1);
+      else applySlide(true);
+      restartSlide();
+    });
+  }
+
+  window.HomePage = {
+    goSlide: goSlide,
+    gotoCat: function (c) {
+      try { window.top.RadioPendingFilter = { cat: c }; } catch (e) {}
+      RadioUI.switchTab(1);
+    },
+    reshuffleRec: function () { state.recSeed = (state.recSeed + 1) % D.STATIONS.length; renderRec(); RadioUI.toast('已为你换一批推荐'); }
+  };
+
+  window.RadioPage = {
+    openDetail: function (id) { RadioUI.goDetail(id); },
+    toggleFav: function (id) { RadioUI.toggleFav(id); S.sync(); renderHot(); renderRecent(); },
+    refresh: renderAll
+  };
+
+  RadioUI.bindLifeCycle({
+    onLoad: function () { renderAll(); bindSwipe(); restartSlide(); },
+    onShow: function () {
+      renderHot(); renderRecent();
+      if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+    },
+    onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }
+  });
+  if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+})();
+</script>
+</body>
+</html>

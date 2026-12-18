@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>搜索</title>
+<link rel="stylesheet" href="../css/material-icons.css">
+<link rel="stylesheet" href="../css/app.css?v=20261214">
+</head>
+<body>
+<div class="page-scroll sub">
+  <div class="search-box" style="margin-bottom:14px">
+    <span class="material-icons">search</span>
+    <input id="searchInput" type="text" placeholder="电台名称、节目、主播" oninput="SearchPage.doSearch(this.value)">
+    <span class="material-icons" style="cursor:pointer" onclick="SearchPage.clearInput()">cancel</span>
+  </div>
+
+  <div id="searchDefault">
+    <div class="sec-head" style="margin-top:6px"><h3>热门搜索</h3></div>
+    <div class="hot-tags" id="hotTags"></div>
+    <div class="sec-head"><h3>搜索历史</h3><span class="more" onclick="SearchPage.clearHistory()"><span class="material-icons">delete_outline</span>清空</span></div>
+    <div id="searchHistory"></div>
+  </div>
+
+  <div id="searchResult" style="display:none"></div>
+</div>
+
+<script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
+<script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
+<script src="../js/remote-catalog.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
+  var $ = function (id) { return document.getElementById(id); };
+  var lastQ = '';
+
+  function qstr(s) { return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/"/g, '&quot;'); }
+
+  function renderDefault() {
+    S.sync();
+    $('hotTags').innerHTML = D.HOT_WORDS.map(function (w) {
+      return '<span class="hot-tag press" onclick="SearchPage.searchWord(\'' + qstr(w) + '\')">' + w + '</span>';
+    }).join('');
+    $('searchHistory').innerHTML = state.searchHist.length
+      ? state.searchHist.map(function (w) {
+          return '<span class="hist-chip" onclick="SearchPage.searchWord(\'' + qstr(w) + '\')"><span class="material-icons">history</span>' + w + '</span>';
+        }).join('')
+      : '<div style="font-size:12px;color:var(--faint)">暂无搜索历史</div>';
+  }
+
+  function commit(q) {
+    q = q.trim(); if (!q) return;
+    state.searchHist = [q].concat(state.searchHist.filter(function (w) { return w !== q; })).slice(0, 8);
+    S.save();
+  }
+
+  function doSearch(q) {
+    q = q.trim();
+    if (!q) { clearInput(); return; }
+    lastQ = q;
+    $('searchDefault').style.display = 'none';
+    var res = $('searchResult'); res.style.display = 'block';
+    var kw = q.toLowerCase();
+    var hits = D.STATIONS.filter(function (s) {
+      return (s.name + s.freq + s.cat + s.area + s.host + s.lang + s.desc).toLowerCase().indexOf(kw) >= 0;
+    });
+    if (hits.length) {
+      res.innerHTML = '<div style="font-size:12px;color:var(--faint);margin-bottom:10px">找到 ' + hits.length + ' 个相关电台</div>' +
+        hits.map(function (s) { return RadioUI.stationRow(s); }).join('');
+    } else {
+      res.innerHTML = '<div class="empty"><span class="material-icons">search_off</span><div class="t">未找到「' + S.esc(q) + '」相关电台</div><div class="d">试试频率、分类或换个关键词</div><button onclick="SearchPage.clearInput()">重新搜索</button></div>';
+    }
+  }
+
+  window.SearchPage = {
+    searchWord: function (w) { $('searchInput').value = w; commit(w); doSearch(w); },
+    doSearch: doSearch,
+    clearInput: function () {
+      $('searchInput').value = '';
+      $('searchDefault').style.display = 'block';
+      $('searchResult').style.display = 'none';
+    },
+    clearHistory: function () { state.searchHist = []; S.save(); renderDefault(); RadioUI.toast('已清空搜索历史'); }
+  };
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { commit($('searchInput').value); doSearch($('searchInput').value); }
+  });
+
+  window.RadioPage = {
+    openDetail: function (id) { RadioUI.goDetail(id); },
+    toggleFav: function (id) { RadioUI.toggleFav(id); S.sync(); doSearch(lastQ); },
+    refresh: renderDefault
+  };
+
+  RadioUI.bindLifeCycle({ onLoad: renderDefault });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>我的</title>
+<link rel="stylesheet" href="../css/material-icons.css">
+<link rel="stylesheet" href="../css/app.css?v=20261214">
+</head>
+<body>
+<div class="page-scroll">
+  <div class="head-row"><div class="lg-title">我的</div></div>
+
+  <div class="profile-card press" onclick="RadioUI.toast('原型演示：账号资料页')">
+    <div class="avatar">波</div>
+    <div style="flex:1"><h3>声波用户_2841</h3><p>ID: 88481234 · 已登录</p></div>
+    <span class="material-icons" style="color:var(--faint)">chevron_right</span>
+  </div>
+
+  <div class="p-stats">
+    <div class="p-stat press" onclick="RadioUI.switchTab(3)"><b id="statFav">0</b><p>收藏</p></div>
+    <div class="p-stat press" onclick="RadioUI.goHistory()"><b id="statHis">0</b><p>历史</p></div>
+    <div class="p-stat"><b id="statMin">0</b><p>收听分钟</p></div>
+  </div>
+
+  <div class="menu">
+    <div class="mi" onclick="RadioUI.goHistory()"><div class="mic" style="background:#FF9F0A"><span class="material-icons">history</span></div><span class="ml">收听历史</span><span class="chev material-icons">chevron_right</span></div>
+    <div class="mi" onclick="ProfilePage.openTimer()"><div class="mic" style="background:#5E5CE6"><span class="material-icons">bedtime</span></div><span class="ml">睡眠定时</span><span class="mv" id="menuTimerVal">未开启</span><span class="chev material-icons">chevron_right</span></div>
+    <div class="mi" onclick="ProfilePage.openQuality()"><div class="mic" style="background:#0A84FF"><span class="material-icons">high_quality</span></div><span class="ml">播放音质</span><span class="mv" id="menuQualityVal">标准 128k</span><span class="chev material-icons">chevron_right</span></div>
+    <div class="mi"><div class="mic" style="background:#64748B"><span class="material-icons">dark_mode</span></div><span class="ml">深色模式</span><div class="switch on" id="swTheme" onclick="ProfilePage.toggleTheme(this)"></div></div>
+    <div class="mi"><div class="mic" style="background:#FF453A"><span class="material-icons">notifications</span></div><span class="ml">开播提醒</span><div class="switch on" id="swNotify" onclick="ProfilePage.toggleSwitch(this,'开播提醒')"></div></div>
+    <div class="mi" onclick="ProfilePage.clearCache()"><div class="mic" style="background:#30D158"><span class="material-icons">cleaning_services</span></div><span class="ml">清除缓存</span><span class="mv" id="cacheVal">23.6 MB</span><span class="chev material-icons">chevron_right</span></div>
+    <div class="mi" onclick="RadioUI.toast('声波电台 v2.0 · iOS 风格 H5 原型')"><div class="mic" style="background:#8E8E93"><span class="material-icons">info</span></div><span class="ml">关于声波电台</span><span class="mv">v2.0</span><span class="chev material-icons">chevron_right</span></div>
+  </div>
+</div>
+
+<script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
+<script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
+<script src="../js/remote-catalog.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
+<script>
+(function () {
+  'use strict';
+  var S = window.RadioStore, state = S.state;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function cacheSize() {
+    var total = 0;
+    for (var k in localStorage) { if (localStorage.hasOwnProperty(k)) total += (localStorage[k] || '').length; }
+    return (total / 1024).toFixed(1);
+  }
+
+  function render() {
+    S.sync();
+    $('statFav').textContent = state.favs.size;
+    $('statHis').textContent = state.hist.length;
+    $('statMin').textContent = state.minutes;
+    $('menuTimerVal').textContent = state.timerMin ? state.timerMin + ' 分钟后关闭' : '未开启';
+    $('menuQualityVal').textContent = state.quality;
+    $('swTheme').classList.toggle('on', state.dark);
+    $('swNotify').classList.toggle('on', localStorage.getItem('sw_notify') !== '0');
+    $('cacheVal').textContent = cacheSize() + ' MB';
+    document.body.classList.toggle('light', !state.dark);
+  }
+
+  function syncShellTheme() {
+    if (typeof RadioUI.applyThemeAll === 'function') RadioUI.applyThemeAll();
+    else { var h = RadioUI.host(); try { if (h && h.document) h.document.body.classList.toggle('light', !state.dark); } catch (e) {} }
+  }
+
+  window.ProfilePage = {
+    openTimer: function () { RadioUI.renderTimerOpts(); RadioUI.openSheet('sheetTimer'); },
+    openQuality: function () { RadioUI.renderQualityOpts(); RadioUI.openSheet('sheetQuality'); },
+    toggleSwitch: function (el, name) {
+      el.classList.toggle('on');
+      var on = el.classList.contains('on');
+      localStorage.setItem('sw_notify', on ? '1' : '0');
+      RadioUI.toast(name + (on ? '已开启' : '已关闭'));
+    },
+    toggleTheme: function (el) {
+      el.classList.toggle('on');
+      state.dark = el.classList.contains('on');
+      document.body.classList.toggle('light', !state.dark);
+      S.save(); syncShellTheme();
+      RadioUI.toast(state.dark ? '深色模式已开启' : '浅色模式已开启');
+    },
+    clearCache: function () {
+      RadioUI.openConfirm('清除缓存', '将清除本地离线缓存，不影响收藏、历史与评论', function () {
+        var keep = ['sw_favs', 'sw_hist', 'sw_sh', 'sw_comments', 'sw_min', 'sw_dark', 'sw_quality', 'sw_volume', 'sw_notify'];
+        var snapshot = {};
+        keep.forEach(function (k) { snapshot[k] = localStorage.getItem(k); });
+        localStorage.clear();
+        keep.forEach(function (k) { if (snapshot[k] !== null) localStorage.setItem(k, snapshot[k]); });
+        $('cacheVal').textContent = '0 MB'; RadioUI.toast('缓存已清除');
+      });
+    }
+  };
+
+  window.RadioPage = { refresh: render };
+
+  RadioUI.bindLifeCycle({
+    onLoad: render,
+    onShow: function () {
+      render();
+      if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+    },
+    onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }
+  });
+  if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>听友</title>
+<link rel="stylesheet" href="../css/material-icons.css">
+<link rel="stylesheet" href="../css/app.css?v=20261214">
+</head>
+<body>
+<div class="page-scroll">
+  <div class="head-row">
+    <div><div class="lg-title">听友</div><div class="lg-sub">此刻，谁和你听着同一个声音</div></div>
+    <div class="icon-btn press" onclick="RadioUI.toast('原型演示：听友私信')"><span class="material-icons">forum</span></div>
+  </div>
+
+  <div class="ls-stats">
+    <div class="ls-stat"><b id="lsOnline">0</b><p>在线听友</p></div>
+    <div class="ls-stat"><b id="lsRegions">0</b><p>覆盖国家/地区</p></div>
+    <div class="ls-stat"><b>1,284</b><p>今日收听次数</p></div>
+  </div>
+
+  <div class="map-card">
+    <div class="map-title"><span class="material-icons">public</span>全球听友分布<span class="map-hint">点击光点查看听友</span></div>
+    <svg id="worldMap" viewBox="0 0 360 180" xmlns="http://www.w3.org/2000/svg"></svg>
+    <div class="ls-sel" id="lsSel" onclick="ListenersPage.openSel()"></div>
+  </div>
+
+  <div class="sec-head"><h3>听友动态</h3></div>
+  <div class="chip-row" id="lsChips"></div>
+  <div id="lsList"></div>
+</div>
+
+<script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
+<script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
+<script src="../js/remote-catalog.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function sel() { return D.LISTENERS.find(function (l) { return l.id === state.selListener; }) || D.LISTENERS[0]; }
+
+  function renderMap() {
+    $('worldMap').innerHTML = D.LAND_PATHS.map(function (p) { return '<path class="land" d="' + p + '"/>'; }).join('') +
+      D.LISTENERS.map(function (l) {
+        var isSel = state.selListener === l.id;
+        return '<g class="map-dot' + (l.online ? '' : ' off') + (isSel ? ' sel' : '') + '" onclick="ListenersPage.select(' + l.id + ')">' +
+          (l.online ? '<circle class="pulse" cx="' + l.x + '" cy="' + l.y + '" r="4"/>' : '') +
+          (isSel ? '<circle class="ring" cx="' + l.x + '" cy="' + l.y + '" r="6"/>' : '') +
+          '<circle class="core" cx="' + l.x + '" cy="' + l.y + '" r="' + (isSel ? 3.4 : 2.4) + '"/></g>';
+      }).join('');
+
+    var l = sel(), s = D.byId(l.sid);
+    $('lsSel').innerHTML = '<div class="av" style="background:' + l.color + '">' + l.name[0] + '</div>' +
+      '<div class="si"><b>' + l.name + ' · ' + l.city + '</b><p>最近在听 ' + s.name + '《' + l.prog + '》 · ' + l.time + '</p></div>' +
+      '<span class="material-icons">chevron_right</span>';
+  }
+
+  function renderChips() {
+    $('lsChips').innerHTML = ['全部', '国内', '海外'].map(function (c) {
+      return '<span class="chip' + (state.lsScope === c ? ' on' : '') + '" onclick="ListenersPage.setScope(\'' + c + '\')">' + c + '</span>';
+    }).join('');
+  }
+
+  function renderList() {
+    var arr = D.LISTENERS.filter(function (l) { return state.lsScope === '全部' || l.scope === state.lsScope; });
+    $('lsList').innerHTML = arr.map(function (l) {
+      var s = D.byId(l.sid);
+      if (!s) return '';
+      return '<div class="ls-row press" onclick="ListenersPage.open(' + l.id + ')">' +
+        '<div class="av" style="background:' + l.color + '">' + l.name[0] + (l.online ? '<span class="on-dot"></span>' : '') + '</div>' +
+        '<div class="li"><div class="ln">' + l.name + (l.online ? ' <span class="online-tag">在线</span>' : '') +
+        '<span class="place">' + l.city + ' · ' + l.country + '</span></div>' +
+        '<div class="lp"><span class="material-icons">graphic_eq</span>最近在听 ' + s.name + '《' + l.prog + '》</div></div>' +
+        '<div class="rt"><div class="tm">' + l.time + '</div>' +
+        '<div class="go press" onclick="event.stopPropagation();RadioUI.playStation(' + l.sid + ');RadioUI.openPlayer()"><span class="material-icons">play_arrow</span></div></div></div>';
+    }).join('');
+  }
+
+  function render() {
+    $('lsOnline').textContent = D.LISTENERS.filter(function (l) { return l.online; }).length;
+    $('lsRegions').textContent = new Set(D.LISTENERS.map(function (l) { return l.country; })).size;
+    renderMap(); renderChips(); renderList();
+  }
+
+  window.ListenersPage = {
+    setScope: function (c) { state.lsScope = c; render(); },
+    select: function (id) { state.selListener = id; render(); },
+    open: function (id) { state.selListener = id; render(); RadioUI.openListenerSheet(id); },
+    openSel: function () { RadioUI.openListenerSheet(sel().id); }
+  };
+
+  window.RadioPage = { refresh: render };
+
+  RadioUI.bindLifeCycle({
+    onLoad: render,
+    onShow: function () {
+      render();
+      if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+    },
+    onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }
+  });
+  if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+})();
+</script>
+</body>
+</html>

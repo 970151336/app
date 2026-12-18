@@ -1,0 +1,30 @@
+/* ============================================================
+ * Material Icons 本地字体（离线可用，替代 Google Fonts CDN）
+ * 字体文件：static/fonts/material-icons.woff2（filled 常规字重）
+ * 图标以连字（ligature）形式使用，例如 <span class="material-icons">play_arrow</span>
+ * ============================================================ */
+@font-face {
+  font-family: "Material Icons";
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url("../static/fonts/material-icons.woff2") format("woff2");
+}
+
+.material-icons {
+  font-family: "Material Icons";
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  font-feature-settings: "liga";
+}

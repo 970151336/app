@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>收藏</title>
+<link rel="stylesheet" href="../css/material-icons.css">
+<link rel="stylesheet" href="../css/app.css?v=20261214">
+</head>
+<body>
+<div class="page-scroll">
+  <div class="head-row">
+    <div class="lg-title">我的收藏</div>
+    <span class="text-btn" id="favEditBtn" onclick="FavoritesPage.toggleEdit()" style="padding-bottom:6px">管理</span>
+  </div>
+  <div id="favList"></div>
+</div>
+
+<script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
+<script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
+<script src="../js/remote-catalog.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function render() {
+    S.sync();
+    $('favEditBtn').textContent = state.favEdit ? '完成' : '管理';
+    var arr = D.STATIONS.filter(function (s) { return S.hasFav(s.id); });
+    $('favList').innerHTML = arr.length
+      ? arr.map(function (s) { return RadioUI.stationRow(s, state.favEdit); }).join('')
+      : '<div class="empty"><span class="material-icons">favorite_border</span><div class="t">还没有收藏电台</div><div class="d">点列表红心或播放页收藏，把喜欢的声音留下来</div><button onclick="RadioUI.switchTab(1)">去发现电台</button></div>';
+  }
+
+  window.FavoritesPage = {
+    toggleEdit: function () { state.favEdit = !state.favEdit; render(); },
+    remove: function (id) { RadioUI.toggleFav(id); S.sync(); render(); }
+  };
+
+  window.RadioPage = {
+    openDetail: function (id) { RadioUI.goDetail(id); },
+    toggleFav: function (id) { RadioUI.toggleFav(id); S.sync(); render(); },
+    removeFav: function (id) { RadioUI.toggleFav(id); S.sync(); render(); },
+    refresh: render
+  };
+
+  RadioUI.bindLifeCycle({
+    onLoad: render,
+    onShow: function () {
+      render();
+      if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+    },
+    onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }
+  });
+  if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+})();
+</script>
+</body>
+</html>

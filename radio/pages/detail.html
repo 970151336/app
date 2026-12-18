@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>电台详情</title>
+<link rel="stylesheet" href="../css/material-icons.css">
+<link rel="stylesheet" href="../css/app.css?v=20261214">
+</head>
+<body>
+<div class="page-scroll sub">
+  <div id="detailBody"></div>
+  <div class="ad-slot" id="detailAd" data-intercept></div>
+</div>
+
+<script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
+<script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
+<script src="../js/remote-catalog.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function currentId() { return Number(S.param('id')); }
+
+  function render() {
+    S.sync();
+    var id = currentId();
+    var s = D.byId(id);
+    if (!s) return;
+    var faved = S.hasFav(id);
+    var ps = (typeof RadioUI.getPlayerState === 'function') ? RadioUI.getPlayerState() : { current: state.current, playing: state.playing };
+    var isCur = ps.current === id && ps.playing;
+    var nowH = new Date().getHours();
+    var comments = (state.comments[id] || []).concat(D.COMMENT_POOL);
+
+    var epg = s.prog.length
+      ? s.prog.map(function (p) {
+          var a = parseInt(p[0].slice(0, 2)), b = parseInt(p[0].slice(6, 8));
+          var isNow = b > a ? (nowH >= a && nowH < b) : (nowH >= a || nowH < b);
+          return '<div class="item' + (isNow ? ' now' : '') + '"><span class="time">' + p[0] + '</span><div><div class="t">' + p[1] + '</div>' +
+            (isNow ? '<div class="s">正在播出</div>' : '') + '</div></div>';
+        }).join('')
+      : '<div class="item" style="color:var(--sub);justify-content:center;padding:16px 0">本台暂未提供节目单</div>';
+
+    var commentHtml = comments.map(function (c) {
+      return '<div class="comment"><div class="av" style="background:' + c[1] + '">' + c[0][0] + '</div>' +
+        '<div style="flex:1"><b>' + c[0] + '</b><span class="ct">' + c[3] + '</span><div class="c">' + c[2] + '</div></div></div>';
+    }).join('');
+
+    var headLogo = s.logo
+      ? '<img src="' + S.esc(s.logo) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+      : s.letter;
+    $('detailBody').innerHTML =
+      '<div class="d-head"><div class="logo" data-fallback="' + S.esc(s.letter) + '" style="background:' + S.grad(s.color) + '">' + headLogo + '</div>' +
+      '<div><h2>' + s.name + '</h2><p>' + s.freq + ' · ' + s.area + ' · ' + s.lang + '<br>' + s.host + ' · ' + S.fmtVotes(s.votes) + ' 热度</p></div></div>' +
+      '<div class="d-actions">' +
+      '<button class="btn-play press" onclick="RadioUI.playStation(' + id + ')"><span class="material-icons">' + (isCur ? 'pause' : 'play_arrow') + '</span>' + (isCur ? '暂停播放' : '立即收听') + '</button>' +
+      '<button class="btn-fav press' + (faved ? ' faved' : '') + '" onclick="DetailPage.toggleFav()"><span class="material-icons">' + (faved ? 'favorite' : 'favorite_border') + '</span>' + (faved ? '已收藏' : '收藏') + '</button></div>' +
+      '<div class="sec-head"><h3>节目单 · 今日</h3></div>' +
+      '<div class="epg">' + epg + '</div>' +
+      '<div class="sec-head"><h3>听友评论（' + comments.length + '）</h3><span class="more" onclick="DetailPage.comment()"><span class="material-icons">edit</span>写评论</span></div>' +
+      '<div class="comment-wrap">' + commentHtml + '</div>';
+  }
+
+  window.DetailPage = {
+    toggleFav: function () { RadioUI.toggleFav(currentId()); S.sync(); render(); },
+    comment: function () { RadioUI.openCommentSheet(currentId()); }
+  };
+
+  window.RadioPage = { refresh: render };
+
+  RadioUI.bindLifeCycle({
+    onLoad: function () {
+      render();
+      if (window.MpSetNavRightBar) {
+        MpSetNavRightBar('<div class="barItem" onclick="RadioUI.doShare(\'微信好友\')" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--accent)"><span class="material-icons" style="font-size:20px">ios_share</span></div>');
+      }
+    },
+    onShow: render
+  });
+})();
+</script>
+</body>
+</html>

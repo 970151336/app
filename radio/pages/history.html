@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>收听历史</title>
+<link rel="stylesheet" href="../css/material-icons.css">
+<link rel="stylesheet" href="../css/app.css?v=20261214">
+</head>
+<body>
+<div class="page-scroll sub">
+  <div id="historyList"></div>
+</div>
+
+<script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
+<script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
+<script src="../js/remote-catalog.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function render() {
+    S.sync();
+    $('historyList').innerHTML = state.hist.length
+      ? state.hist.map(function (h) {
+          var s = D.byId(h.sid); if (!s) return '';
+          return '<div class="station" onclick="RadioUI.goDetail(' + s.id + ')">' +
+            '<div class="logo" style="background:' + S.grad(s.color) + '">' + s.letter + '</div>' +
+            '<div class="info"><b>' + s.name + '</b><p>' + s.freq + ' · ' + h.t + '</p></div>' +
+            '<div class="mbtn press" style="width:34px;height:34px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center" onclick="event.stopPropagation();RadioUI.playStation(' + s.id + ')"><span class="material-icons" style="font-size:20px">play_arrow</span></div></div>';
+        }).join('')
+      : '<div class="empty"><span class="material-icons">history</span><div class="t">暂无收听历史</div><div class="d">播放过的电台会出现在这里</div><button onclick="RadioUI.switchTab(1)">去听电台</button></div>';
+  }
+
+  function askClear() {
+    if (!state.hist.length) { RadioUI.toast('暂无历史记录'); return; }
+    RadioUI.openConfirm('清空收听历史', '将删除全部 ' + state.hist.length + ' 条记录，此操作不可恢复', function () {
+      state.hist = []; S.save(); render(); RadioUI.refreshPages(); RadioUI.toast('已清空收听历史');
+    });
+  }
+
+  window.HistoryPage = { askClear: askClear };
+  window.RadioPage = { refresh: render };
+
+  RadioUI.bindLifeCycle({
+    onLoad: function () {
+      render();
+      if (window.MpSetNavRightBar) {
+        MpSetNavRightBar('<div class="barItem" onclick="HistoryPage.askClear()" style="font-size:14px;color:var(--accent);padding:6px 4px">清空</div>');
+      }
+    },
+    onShow: render
+  });
+})();
+</script>
+</body>
+</html>

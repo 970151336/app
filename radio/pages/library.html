@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>电台库</title>
+<link rel="stylesheet" href="../css/material-icons.css">
+<link rel="stylesheet" href="../css/app.css?v=20261214">
+</head>
+<body>
+<div class="page-scroll">
+  <div class="head-row">
+    <div><div class="lg-title">电台库</div><div class="lg-sub">按类型与地区发现电台</div></div>
+    <div class="icon-btn press" onclick="LibraryPage.toggleSort()" title="排序"><span class="material-icons">sort</span></div>
+  </div>
+
+  <div class="filter-label">类型</div>
+  <div class="chip-row" id="catChips"></div>
+  <div class="filter-label">地区</div>
+  <div class="chip-row" id="areaChips"></div>
+
+  <div class="sec-head"><h3 id="libCount">全部电台</h3><span class="more" id="sortLabel" onclick="LibraryPage.toggleSort()">按热度</span></div>
+  <div id="libList"></div>
+
+  <div class="ad-slot" id="libAd" data-intercept></div>
+</div>
+
+<script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
+<script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
+<script src="../js/remote-catalog.js"></script>
+<script src="../js/data.js"></script>
+<script src="../js/store.js"></script>
+<script src="../js/common.js"></script>
+<script src="../js/ad.js"></script>
+<script>
+(function () {
+  'use strict';
+  var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function consumePending() {
+    try {
+      var p = window.top && window.top.RadioPendingFilter;
+      if (p && p.cat) { state.cat = p.cat; window.top.RadioPendingFilter = null; }
+    } catch (e) {}
+  }
+
+  function filtered() {
+    var arr = D.STATIONS.filter(function (s) {
+      return (state.cat === '全部' || s.cat === state.cat) && (state.area === '全部' || s.area === state.area);
+    });
+    arr = arr.sort(state.sortHot
+      ? function (a, b) { return b.votes - a.votes; }
+      : function (a, b) {
+          var fa = parseFloat(a.freq.replace(/[^0-9.]/g, '')) || 0;
+          var fb = parseFloat(b.freq.replace(/[^0-9.]/g, '')) || 0;
+          return fa - fb;
+        });
+    return arr;
+  }
+
+  function render() {
+    S.sync();
+    consumePending();
+    $('catChips').innerHTML = D.CATS.map(function (c) {
+      return '<span class="chip' + (state.cat === c ? ' on' : '') + '" onclick="LibraryPage.setCat(\'' + c + '\')">' + c + '</span>';
+    }).join('');
+    $('areaChips').innerHTML = D.AREAS.map(function (a) {
+      return '<span class="chip' + (state.area === a ? ' on' : '') + '" onclick="LibraryPage.setArea(\'' + a + '\')">' + a + '</span>';
+    }).join('');
+    $('sortLabel').textContent = state.sortHot ? '按热度' : '按频率';
+    var arr = filtered();
+    $('libCount').textContent = (state.cat === '全部' ? '全部' : state.cat) + ' · ' + (state.area === '全部' ? '全部地区' : state.area) + '（' + arr.length + '）';
+    RadioUI.renderList('libList', arr);
+  }
+
+  window.LibraryPage = {
+    setCat: function (c) { state.cat = c; render(); },
+    setArea: function (a) { state.area = a; render(); },
+    toggleSort: function () { state.sortHot = !state.sortHot; render(); }
+  };
+
+  window.RadioPage = {
+    openDetail: function (id) { RadioUI.goDetail(id); },
+    toggleFav: function (id) { RadioUI.toggleFav(id); S.sync(); render(); },
+    refresh: render
+  };
+
+  RadioUI.bindLifeCycle({
+    onLoad: render,
+    onShow: function () {
+      render();
+      if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+    },
+    onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }
+  });
+  if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
+})();
+</script>
+</body>
+</html>
