@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>电台详情</title>
-<link rel="stylesheet" href="../css/material-icons.css">
-<link rel="stylesheet" href="../css/app.css?v=20261214">
+<link rel="stylesheet" href="../css/material-icons.css?v=20261218">
+<link rel="stylesheet" href="../css/app.css?v=20261218c">
 </head>
 <body>
 <div class="page-scroll sub">
@@ -17,11 +17,11 @@
 
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
-<script src="../js/remote-catalog.js"></script>
-<script src="../js/data.js"></script>
-<script src="../js/store.js"></script>
-<script src="../js/common.js"></script>
-<script src="../js/ad.js"></script>
+<script src="../js/remote-catalog.js?v=20261218c"></script>
+<script src="../js/data.js?v=20261218c"></script>
+<script src="../js/store.js?v=20261218c"></script>
+<script src="../js/common.js?v=20261218c"></script>
+<script src="../js/ad.js?v=20261218c"></script>
 <script>
 (function () {
   'use strict';
@@ -56,13 +56,13 @@
     }).join('');
 
     var headLogo = s.logo
-      ? '<img src="' + S.esc(s.logo) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+      ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
       : s.letter;
     $('detailBody').innerHTML =
       '<div class="d-head"><div class="logo" data-fallback="' + S.esc(s.letter) + '" style="background:' + S.grad(s.color) + '">' + headLogo + '</div>' +
       '<div><h2>' + s.name + '</h2><p>' + s.freq + ' · ' + s.area + ' · ' + s.lang + '<br>' + s.host + ' · ' + S.fmtVotes(s.votes) + ' 热度</p></div></div>' +
       '<div class="d-actions">' +
-      '<button class="btn-play press" onclick="RadioUI.playStation(' + id + ')"><span class="material-icons">' + (isCur ? 'pause' : 'play_arrow') + '</span>' + (isCur ? '暂停播放' : '立即收听') + '</button>' +
+      '<button class="btn-play press" onclick="DetailPage.togglePlay()"><span class="material-icons">' + (isCur ? 'pause' : 'play_arrow') + '</span>' + (isCur ? '暂停播放' : '立即收听') + '</button>' +
       '<button class="btn-fav press' + (faved ? ' faved' : '') + '" onclick="DetailPage.toggleFav()"><span class="material-icons">' + (faved ? 'favorite' : 'favorite_border') + '</span>' + (faved ? '已收藏' : '收藏') + '</button></div>' +
       '<div class="sec-head"><h3>节目单 · 今日</h3></div>' +
       '<div class="epg">' + epg + '</div>' +
@@ -71,6 +71,12 @@
   }
 
   window.DetailPage = {
+    togglePlay: function () {
+      var id = currentId();
+      var ps = (typeof RadioUI.getPlayerState === 'function') ? RadioUI.getPlayerState() : { current: state.current, playing: state.playing };
+      if (ps.current === id && ps.playing) RadioUI.togglePlay();   // 当前台正在播 → 暂停
+      else RadioUI.playStation(id);                                // 其他台/已停止 → 起播
+    },
     toggleFav: function () { RadioUI.toggleFav(currentId()); S.sync(); render(); },
     comment: function () { RadioUI.openCommentSheet(currentId()); }
   };
@@ -81,7 +87,7 @@
     onLoad: function () {
       render();
       if (window.MpSetNavRightBar) {
-        MpSetNavRightBar('<div class="barItem" onclick="RadioUI.doShare(\'微信好友\')" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--accent)"><span class="material-icons" style="font-size:20px">ios_share</span></div>');
+        MpSetNavRightBar('<div class="barItem" onclick="RadioUI.doShare(\'微信好友\')" style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;color:var(--accent)" aria-label="分享"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m0 0L8 7m4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></div>');
       }
     },
     onShow: render

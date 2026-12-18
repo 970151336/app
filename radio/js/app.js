@@ -9,7 +9,7 @@
   'use strict';
 
   /* 外壳自身依赖：数据层 / 状态层，按序动态注入（入口只引框架库与本控制器） */
-  var DEPS = ['js/remote-catalog.js', 'js/data.js', 'js/store.js'];
+  var DEPS = ['js/remote-catalog.js?v=20261218', 'js/data.js?v=20261218', 'js/store.js?v=20261218c'];
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
@@ -24,35 +24,118 @@
     var D = w.RADIO_DATA, S = w.RadioStore, state = S.state;
     var $ = function (id) { return document.getElementById(id); };
 
-    /* ---------------- 真实音频播放（mp3/aac 直连，m3u8 走 hls.js） ---------------- */
+    /* ---------------- 真实音频播放 ----------------
+     * mp3/aac：<audio> 直连。
+     * m3u8(HLS)：优先用「原生 HLS」——系统解码器直接读流，不经 XHR，
+     *            因此不受 CORS 限制（Safari/iOS/微信内置可播 qtfm 这类无 CORS 源）。
+     *            原生失败/不支持时降级 hls.js（Chrome/安卓靠它，但受源站 CORS 限制）。
+     *            注意 canPlayType('...mpegurl') 在 Chrome 会误报 "maybe"，不可作唯一依据，
+     *            必须以实际负载的 error 事件为准确认失败后再降级。
+     * 自动播放策略：一律先静音起播，成功后用户可在播放器点音量键取消静音。 */
     var audio = new Audio();
     audio.preload = 'none';
     audio.volume = (state.volume || 70) / 100;
     var hls = null;
+    var streamKind = null;      // 'native' | 'hls' | 'direct'，标记当前负载方式
+    var loadSeq = 0;            // 递增序号：切台时让旧负载的异步回调失效
+    var nativeTimer = null;     // 原生 HLS 负载检测超时
+    var pausedByUser = false;   // 用户主动暂停：暂停期间的 stalled/waiting 不算缓冲
 
     function detachHls() {
-      if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+      if (hls) { try { hls.stopLoad(); } catch (e) {} try { hls.destroy(); } catch (e) {} hls = null; }
     }
-    function onPlayFail() { /* 浏览器拦截自动播放，交由 error/waiting 事件兜底 */ }
+    function clearNativeTimer() { if (nativeTimer) { clearTimeout(nativeTimer); nativeTimer = null; } }
+    function onPlayFail() { /* 交由 error/waiting 兜底 */ }
+    /* 优先带声音起播。Safari/iOS 若拦截有声音的自动播放，再回退静音起播，
+       用户可在播放器点音量键开启声音。若一开始就静音，用户会误以为"没在播"。 */
+    function playAudio() {
+      var p = null;
+      try { p = audio.play(); } catch (e) {}
+      if (p && typeof p.catch === 'function') {
+        p.catch(function (e) {
+          if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') && !audio.muted) {
+            audio.muted = true; syncMuteUI();
+            audio.play().catch(onPlayFail);
+          }
+        });
+      }
+    }
     function onStreamError() {
+      clearNativeTimer();
       state.loading = false; state.error = true; state.playing = false;
       stopProg(); stopMinuteCount(); updatePlayUI(); refreshPages();
     }
+
+    /* 起播失败兜底：hls.js 的 ERROR 里调用；原生失败则转 hls.js */
+    function playNative(s, seq) {
+      streamKind = 'native';
+      clearNativeTimer();
+      audio.src = s.url;
+      audio.muted = false; syncMuteUI();  // 优先有声起播，被自动播放策略拦截时由 playAudio 回退静音
+      playAudio();
+      // canPlayType 为 "maybe" 但实际不支持时，会静默失败（readyState 0 / MEDIA_ERR_SRC_NOT_SUPPORTED）。
+      // 给一个探测窗口：超时仍未 playing 则降级 hls.js。
+      nativeTimer = setTimeout(function () {
+        if (seq !== loadSeq || streamKind !== 'native') return;
+        if (!state.playing) playHls(s, seq);
+      }, 4000);
+    }
+    function playHls(s, seq) {
+      if (!(w.Hls && w.Hls.isSupported())) {
+        if (seq === loadSeq) {
+          state.loading = false; state.error = true; updatePlayUI();
+          toast('当前浏览器不支持该直播格式');
+        }
+        return;
+      }
+      clearNativeTimer();
+      detachHls();
+      audio.pause();
+      audio.removeAttribute('src'); audio.load();
+      streamKind = 'hls';
+      hls = new w.Hls();
+      hls.attachMedia(audio);
+      hls.loadSource(s.url);
+      hls.on(w.Hls.Events.MANIFEST_PARSED, function () {
+        if (seq !== loadSeq) return;
+        audio.muted = false; syncMuteUI();
+        playAudio();
+      });
+      hls.on(w.Hls.Events.ERROR, function (ev, data) {
+        if (seq !== loadSeq || !data || !data.fatal) return;
+        onStreamError();
+      });
+    }
+
     function bindAudioEvents() {
       audio.addEventListener('playing', function () {
+        clearNativeTimer();
         state.playing = true; state.loading = false; state.error = false;
         updatePlayUI(); startProg(); startMinuteCount(); refreshPages();
       });
-      audio.addEventListener('canplay', function () { state.loading = false; updatePlayUI(); });
-      audio.addEventListener('waiting', function () { state.loading = true; updatePlayUI(); });
-      audio.addEventListener('stalled', function () { state.loading = true; updatePlayUI(); });
-      audio.addEventListener('error', function () { onStreamError(); });
+      // 直播流会周期性触发 waiting/stalled（拉下一个分片的间隙），属正常现象。
+      // 只有「起播前且非用户暂停」才进入缓冲态；播放中或用户主动暂停时忽略，
+      // 避免 UI 永远卡在"缓冲中"，也避免暂停后 loading 卡住导致无法恢复播放。
+      audio.addEventListener('canplay', function () { if (!state.playing && !pausedByUser) { state.loading = false; updatePlayUI(); } });
+      audio.addEventListener('waiting', function () { if (!state.playing && !pausedByUser) { state.loading = true; updatePlayUI(); } });
+      audio.addEventListener('stalled', function () { if (!state.playing && !pausedByUser) { state.loading = true; updatePlayUI(); } });
+      audio.addEventListener('error', function () {
+        if (streamKind === 'native') {
+          // 原生负载失败（含 error code 4 = 不支持）：立即降级 hls.js
+          var s = D.byId(state.current);
+          if (s && s.fmt === 'm3u8') { playHls(s, loadSeq); return; }
+        }
+        onStreamError();
+      });
     }
     function startStream(s) {
       detachHls();
+      clearNativeTimer();
       audio.pause();
       audio.removeAttribute('src');
       audio.load();
+      var seq = ++loadSeq;
+      pausedByUser = false;
       state.loading = true; state.error = false; state.playing = false;
       updatePlayUI();
 
@@ -60,22 +143,14 @@
 
       if (s.fmt === 'm3u8') {
         var nativeHls = audio.canPlayType('application/vnd.apple.mpegurl') || audio.canPlayType('application/x-mpegurl');
-        if (w.Hls && w.Hls.isSupported()) {
-          hls = new w.Hls();
-          hls.attachMedia(audio);
-          hls.loadSource(s.url);
-          hls.on(w.Hls.Events.MANIFEST_PARSED, function () { audio.play().catch(onPlayFail); });
-          hls.on(w.Hls.Events.ERROR, function (ev, data) { if (data && data.fatal) onStreamError(); });
-        } else if (nativeHls) {
-          audio.src = s.url; audio.play().catch(onPlayFail);
-        } else {
-          state.loading = false; state.error = true; updatePlayUI();
-          toast('当前浏览器不支持该直播格式');
-          return;
-        }
+        // 原生优先：WebKit 系可绕过 CORS；Chrome 会误报 "maybe"，靠 error/超时降级
+        if (nativeHls) playNative(s, seq);
+        else playHls(s, seq);
       } else {
+        streamKind = 'direct';
         audio.src = s.url;
-        audio.play().catch(onPlayFail);
+        audio.muted = false; syncMuteUI();
+        playAudio();
       }
     }
     bindAudioEvents();
@@ -112,9 +187,10 @@
           '<div onclick="RadioUI.renderQualityOpts();RadioUI.openSheet(\'sheetQuality\')"><span class="material-icons">high_quality</span>音质</div>' +
           '<div onclick="RadioUI.doShare(\'微信好友\')"><span class="material-icons">ios_share</span>分享</div>' +
         '</div>' +
-        '<div class="p-vol"><span class="material-icons">volume_down</span>' +
+        '<div class="p-vol"><span class="material-icons press" id="muteBtn" onclick="RadioUI.toggleMute()" title="点此取消静音">volume_off</span>' +
           '<input type="range" min="0" max="100" value="70" id="volRange" oninput="RadioUI.setVolume(this.value)">' +
           '<span class="material-icons">volume_up</span></div>' +
+        '<div class="p-mute" id="pMute" onclick="RadioUI.toggleMute()"><span class="material-icons">volume_off</span>已静音播放 · 点击开启声音</div>' +
         '<div class="p-error" id="pError"><span class="material-icons">wifi_off</span>信号弱，加载失败<button onclick="RadioUI.retryPlay()">重试</button></div>' +
         '<div class="p-sch"><h4><span class="material-icons">schedule</span>今日节目单</h4><div id="schList"></div></div>' +
       '</div>' +
@@ -184,11 +260,18 @@
 
     function togglePlay() {
       if (!state.current) { playStation(D.STATIONS[0].id); openPlayer(); return; }
-      if (state.loading) return;
       if (state.error) { retryPlay(); return; }
-      state.playing = !state.playing;
-      if (state.playing) { audio.play().catch(onPlayFail); startProg(); startMinuteCount(); }
-      else { audio.pause(); stopProg(); stopMinuteCount(); }
+      if (state.playing) {
+        // 主动暂停：清除缓冲态并打标记，避免残留 stalled 事件把 loading 卡住
+        pausedByUser = true;
+        state.playing = false; state.loading = false;
+        audio.pause(); stopProg(); stopMinuteCount();
+      } else {
+        // 恢复播放：清标记，直接续播已缓冲的流
+        pausedByUser = false;
+        state.loading = false; state.playing = true;
+        playAudio(); startProg(); startMinuteCount();
+      }
       updatePlayUI();
       refreshPages();
     }
@@ -204,13 +287,22 @@
 
     function updatePlayerStatic(s) {
       $('playerBg').style.background = 'linear-gradient(180deg,' + s.color + 'B8 0%,#0B0B0F 62%)';
-      $('pLogo').style.background = S.grad(s.color);
-      $('pLogo').textContent = s.letter;
+      // logo 优先用真实图片（与列表/详情页一致），加载失败才回退字母占位
+      var pLogo = $('pLogo');
+      pLogo.style.background = S.grad(s.color);
+      pLogo.dataset.fallback = s.letter;
+      pLogo.innerHTML = s.logo
+        ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+        : S.esc(s.letter);
       $('pName').textContent = s.name;
       $('pSub').textContent = s.freq + ' · ' + s.area + ' · ' + s.host;
       $('pListeners').textContent = S.fmtVotes(s.votes) + ' 热度';
-      $('miniLogo').style.background = S.grad(s.color);
-      $('miniLogo').textContent = s.letter;
+      var miniLogo = $('miniLogo');
+      miniLogo.style.background = S.grad(s.color);
+      miniLogo.dataset.fallback = s.letter;
+      miniLogo.innerHTML = s.logo
+        ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+        : S.esc(s.letter);
       $('miniName').textContent = s.name;
       $('shareSub').textContent = '分享「' + s.name + ' ' + s.freq + '」给朋友';
       var nowH = new Date().getHours();
@@ -227,10 +319,11 @@
       var playing = state.playing, loading = state.loading;
       $('pDisc').classList.toggle('spin', playing);
       $('playBtn').classList.toggle('loading', loading);
-      $('playIcon').textContent = loading ? 'progress_activity' : (playing ? 'pause' : 'play_arrow');
-      $('miniPlayIcon').textContent = loading ? 'progress_activity' : (playing ? 'pause' : 'play_arrow');
+      $('playIcon').textContent = loading ? 'autorenew' : (playing ? 'pause' : 'play_arrow');
+      $('miniPlayIcon').textContent = loading ? 'autorenew' : (playing ? 'pause' : 'play_arrow');
       $('miniEq').classList.toggle('playing', playing);
       $('pError').classList.toggle('show', state.error);
+      var pMute = $('pMute'); if (pMute) pMute.classList.toggle('show', !!audio.muted && (playing || loading) && !state.error);
       var cur = D.byId(state.current);
       $('miniSub').textContent = state.error ? '加载失败' : (loading ? '缓冲中…' : (cur ? cur.freq + ' · 直播中' : '直播中'));
       $('progTime').textContent = '已收听 ' + S.fmt(state.sec);
@@ -257,7 +350,20 @@
     }
     function stopMinuteCount() { clearInterval(minInt); minInt = null; }
 
-    function setVolume(v) { state.volume = +v; S.save(); audio.volume = state.volume / 100; }
+    function setVolume(v) {
+      state.volume = +v; S.save(); audio.volume = state.volume / 100;
+      // 用户主动拉音量视为要开声音：自动解除静音
+      if (+v > 0 && audio.muted) { audio.muted = false; syncMuteUI(); }
+    }
+    function toggleMute() {
+      audio.muted = !audio.muted;
+      syncMuteUI();
+      toast(audio.muted ? '已静音' : '声音已开启');
+    }
+    function syncMuteUI() {
+      var b = $('muteBtn'); if (b) b.textContent = audio.muted ? 'volume_off' : 'volume_down';
+      var t = $('pMute'); if (t) t.classList.toggle('show', !!audio.muted && (state.playing || state.loading));
+    }
 
     function openPlayer() {
       if (!state.current) { toast('先选一个电台开始收听'); return; }
@@ -343,9 +449,69 @@
       renderQualityOpts(); closeSheets(); refreshPages(); toast('已切换至 ' + k);
     }
 
+    /* 构造分享链接：指向当前电台详情页的绝对地址 */
+    function buildShareUrl() {
+      var id = state.current;
+      var href = w.location.href.split(/[?#]/)[0];       // 去掉查询与 hash
+      var dir = href.replace(/\/[^/]*$/, '/');           // 当前所在目录
+      var page = /\/pages\/$/.test(dir) ? 'detail.html' : 'pages/detail.html';
+      var url = dir + page;
+      if (id) url += '?id=' + encodeURIComponent(id);
+      return url;
+    }
+    /* 复制到剪贴板：优先 Clipboard API，失败回退 execCommand（兼容 http/旧 WebView） */
+    function copyText(text) {
+      var nav = w.navigator;
+      if (nav && nav.clipboard && typeof nav.clipboard.writeText === 'function') {
+        return nav.clipboard.writeText(text).catch(function () { return legacyCopy(text); });
+      }
+      return legacyCopy(text);
+    }
+    function legacyCopy(text) {
+      return new Promise(function (resolve, reject) {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+        document.body.appendChild(ta);
+        if (ta.selectNodeContents) { ta.contentEditable = true; ta.selectNodeContents(ta); }
+        else { ta.select(); }
+        try { ta.setSelectionRange(0, text.length); } catch (e) {}
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) {}
+        document.body.removeChild(ta);
+        ok ? resolve() : reject(new Error('copy failed'));
+      });
+    }
+    function fallbackCopy(url) {
+      copyText(url).then(function () { toast('链接已复制到剪贴板'); })
+        .catch(function () { toast('复制失败，请长按链接手动复制'); });
+    }
     function doShare(ch) {
       closeSheets();
-      toast(ch === '复制链接' ? '链接已复制（演示）' : '已分享到' + ch + '（演示）');
+      var s = D.byId(state.current);
+      var url = buildShareUrl();
+      var title = (s ? s.name : '声波电台') + ' · 声波电台';
+      var text = s ? '我在声波电台收听「' + s.name + '」，推荐给你～' : '发现一个好用的电台 App：声波电台';
+      var nav = w.navigator;
+      // 优先调用浏览器原生分享面板（Web Share API）
+      if (nav && typeof nav.share === 'function') {
+        try {
+          var p = nav.share({ title: title, text: text, url: url });
+          if (p && typeof p.catch === 'function') {
+            p.catch(function (err) {
+              if (err && err.name === 'AbortError') return;  // 用户主动取消，不打扰
+              fallbackCopy(url);                              // 分享不可用 → 回退复制
+            });
+          }
+          return;
+        } catch (e) {
+          fallbackCopy(url);
+          return;
+        }
+      }
+      // 浏览器不支持原生分享 → 直接复制并提示
+      fallbackCopy(url);
     }
 
     /* 评论弹层 */
@@ -418,6 +584,7 @@
       playStation: playStation, retryPlay: retryPlay, togglePlay: togglePlay,
       nextStation: nextStation, prevStation: prevStation,
       openPlayer: openPlayer, closePlayer: closePlayer, setVolume: setVolume,
+      toggleMute: toggleMute,
       toggleFav: toggleFav, switchTab: switchTab,
       openSheet: openSheet, closeSheets: closeSheets,
       renderTimerOpts: renderTimerOpts, setTimer: setTimer,
@@ -432,7 +599,7 @@
 
     function initShell() {
       document.body.classList.toggle('light', !state.dark);
-      syncFavUI(); updateTimerUI();
+      syncFavUI(); updateTimerUI(); syncMuteUI();
       renderTimerOpts(); renderQualityOpts();
     }
 

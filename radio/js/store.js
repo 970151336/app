@@ -75,6 +75,11 @@
   function fmt(s) { return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }
   function onlineOf(s) { return Math.round(s.votes * 0.13 / 50) * 50 + 88; }
   function grad(c) { return 'linear-gradient(135deg,' + c + ',' + c + '99)'; }
+  /* logo 地址规范化：http 升级为 https，避免 https 页面下的 Mixed Content 拦截（图片被拦会回退字母） */
+  function logoUrl(u) {
+    if (!u) return '';
+    return String(u).replace(/^http:\/\//i, 'https://');
+  }
   function nowLabel() {
     var d = new Date();
     return '今天 ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
@@ -93,7 +98,7 @@
 
   w.RadioStore = {
     state: state, KEYS: KEYS, save: save, sync: sync,
-    esc: esc, param: param, fmtVotes: fmtVotes, fmt: fmt, onlineOf: onlineOf, grad: grad, nowLabel: nowLabel,
+    esc: esc, param: param, fmtVotes: fmtVotes, fmt: fmt, onlineOf: onlineOf, grad: grad, logoUrl: logoUrl, nowLabel: nowLabel,
     toggleFav: toggleFav, hasFav: hasFav, pushHistory: pushHistory
   };
 })(window);

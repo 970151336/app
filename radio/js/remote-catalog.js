@@ -211,19 +211,30 @@
     (0, w.eval)(text);
   }
 
-  /* iframe：父窗口已加载好实时目录，直接复用，零额外请求 */
+  /* iframe：沿父窗口链向上找已加载的实时目录，直接复用，零额外请求。
+     框架可能是多层 iframe（宿主 > tab 容器 > 业务页），故逐级向上。 */
   try {
-    var pc = w.parent && w.parent !== w ? w.parent.RADIO_CATALOG : null;
-    if (pc && pc.STATIONS && pc.STATIONS.length) {
-      w.RADIO_CATALOG = pc;
-      w.RADIO_CATALOG_SOURCE = pc.SOURCE || 'parent';
-      return;
+    var p = w.parent, depth = 0;
+    while (p && p !== w && depth++ < 5) {
+      var pc = p.RADIO_CATALOG;
+      if (pc && pc.STATIONS && pc.STATIONS.length) {
+        w.RADIO_CATALOG = pc;
+        w.RADIO_CATALOG_SOURCE = pc.SOURCE || 'parent';
+        return;
+      }
+      p = p.parent;
     }
   } catch (e) {}
 
-  /* 主流程：实时拉取 + 解析，不加任何缓存 */
+  /* 主流程：实时拉取 + 解析。
+     同一次页面会话只拉一次：脚本级标记，避免父窗口与多 iframe 重复执行时各自请求。 */
+  if (w.__remoteCatalogLoading) return;
+  w.__remoteCatalogLoading = true;
   try {
-    var url = M3U_URL + (M3U_URL.indexOf('?') < 0 ? '?' : '&') + '_t=' + Date.now();
+    // 时间戳精确到"日"：保证拿到当日最新目录，同时让同一天的刷新可命中 CDN 缓存，
+    // 避免每次刷新生成新 URL 造成请求风暴（不落地任何本地缓存数据）。
+    var day = new Date().toISOString().slice(0, 10);
+    var url = M3U_URL + (M3U_URL.indexOf('?') < 0 ? '?' : '&') + '_d=' + day;
     var catalog = buildCatalog(fetchText(url));
     if (!catalog.STATIONS.length) throw new Error('空目录');
     catalog.SOURCE = 'live';

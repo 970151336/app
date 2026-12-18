@@ -75,7 +75,7 @@
       ? '<div class="fav-del press" onclick="event.stopPropagation();RadioPage.removeFav(' + s.id + ')"><span class="material-icons">delete</span></div>'
       : '<span class="material-icons row-heart' + (faved ? ' faved' : '') + '" onclick="event.stopPropagation();RadioPage.toggleFav(' + s.id + ')">' + (faved ? 'favorite' : 'favorite_border') + '</span>';
     var logoInner = s.logo
-      ? '<img src="' + S.esc(s.logo) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+      ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
       : s.letter;
     return '<div class="station' + (isCur ? ' playing' : '') + '" onclick="RadioPage.openDetail(' + s.id + ')">' +
       '<div class="logo" data-fallback="' + S.esc(s.letter) + '" style="background:' + S.grad(s.color) + '">' + logoInner + '</div>' +
