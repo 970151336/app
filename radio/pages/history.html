@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>收听历史</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261218c">
+<link rel="stylesheet" href="../css/app.css?v=20261218f">
 </head>
 <body>
 <div class="page-scroll sub">
@@ -17,7 +17,7 @@
 <script src="../js/remote-catalog.js?v=20261218c"></script>
 <script src="../js/data.js?v=20261218c"></script>
 <script src="../js/store.js?v=20261218c"></script>
-<script src="../js/common.js?v=20261218c"></script>
+<script src="../js/common.js?v=20261218d"></script>
 <script src="../js/ad.js?v=20261218c"></script>
 <script>
 (function () {
@@ -30,10 +30,13 @@
     $('historyList').innerHTML = state.hist.length
       ? state.hist.map(function (h) {
           var s = D.byId(h.sid); if (!s) return '';
-          return '<div class="station" onclick="RadioUI.goDetail(' + s.id + ')">' +
-            '<div class="logo" style="background:' + S.grad(s.color) + '">' + s.letter + '</div>' +
+          var logoInner = s.logo
+            ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+            : s.letter;
+          return '<div class="station" onclick="RadioUI.playStation(' + s.id + ')">' +
+            '<div class="logo" data-fallback="' + S.esc(s.letter) + '" style="background:' + S.grad(s.color) + '">' + logoInner + '</div>' +
             '<div class="info"><b>' + s.name + '</b><p>' + s.freq + ' · ' + h.t + '</p></div>' +
-            '<div class="mbtn press" style="width:34px;height:34px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center" onclick="event.stopPropagation();RadioUI.playStation(' + s.id + ')"><span class="material-icons" style="font-size:20px">play_arrow</span></div></div>';
+            '<span class="material-icons row-go" onclick="event.stopPropagation();RadioUI.goDetail(' + s.id + ')" aria-label="查看详情">chevron_right</span></div>';
         }).join('')
       : '<div class="empty"><span class="material-icons">history</span><div class="t">暂无收听历史</div><div class="d">播放过的电台会出现在这里</div><button onclick="RadioUI.switchTab(1)">去听电台</button></div>';
   }

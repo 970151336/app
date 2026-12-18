@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>电台库</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261218c">
+<link rel="stylesheet" href="../css/app.css?v=20261218f">
 </head>
 <body>
 <div class="page-scroll">
@@ -32,7 +32,7 @@
 <script src="../js/remote-catalog.js?v=20261218c"></script>
 <script src="../js/data.js?v=20261218c"></script>
 <script src="../js/store.js?v=20261218c"></script>
-<script src="../js/common.js?v=20261218c"></script>
+<script src="../js/common.js?v=20261218d"></script>
 <script src="../js/ad.js?v=20261218c"></script>
 <script>
 (function () {
@@ -61,15 +61,48 @@
     return arr;
   }
 
-  function render() {
+  /* 把当前选中 chip 滚到横向正中（类似 iOS UICollectionView 居中选中项） */
+  function centerSelected(rowId, smooth) {
+    var row = $(rowId);
+    if (!row) return;
+    var el = row.querySelector('.chip.on');
+    if (!el) return;
+    var rowRect = row.getBoundingClientRect();
+    if (!rowRect.width) return;
+    var elRect = el.getBoundingClientRect();
+    var target = row.scrollLeft + (elRect.left + elRect.width / 2) - (rowRect.left + rowRect.width / 2);
+    var max = row.scrollWidth - row.clientWidth;
+    target = Math.max(0, Math.min(target, max));
+    if (smooth && row.scrollTo) row.scrollTo({ left: target, behavior: 'smooth' });
+    else row.scrollLeft = target;
+  }
+
+  function restoreScroll(rowId, left) {
+    var row = $(rowId);
+    if (row) row.scrollLeft = left;
+  }
+
+  /* centerWhich: 'cat' | 'area' | 'both'；不传则保持原滚动位置（refresh 高频调用时不跳动） */
+  function render(centerWhich) {
     S.sync();
     consumePending();
+    var catLeft = $('catChips').scrollLeft, areaLeft = $('areaChips').scrollLeft;
     $('catChips').innerHTML = D.CATS.map(function (c) {
       return '<span class="chip' + (state.cat === c ? ' on' : '') + '" onclick="LibraryPage.setCat(\'' + c + '\')">' + c + '</span>';
     }).join('');
     $('areaChips').innerHTML = D.AREAS.map(function (a) {
       return '<span class="chip' + (state.area === a ? ' on' : '') + '" onclick="LibraryPage.setArea(\'' + a + '\')">' + a + '</span>';
     }).join('');
+    restoreScroll('catChips', catLeft);
+    restoreScroll('areaChips', areaLeft);
+    var cCat = centerWhich === 'cat' || centerWhich === 'both';
+    var cArea = centerWhich === 'area' || centerWhich === 'both';
+    if (cCat || cArea) {
+      requestAnimationFrame(function () {
+        if (cCat) centerSelected('catChips', true);
+        if (cArea) centerSelected('areaChips', true);
+      });
+    }
     $('sortLabel').textContent = state.sortHot ? '按热度' : '按频率';
     var arr = filtered();
     $('libCount').textContent = (state.cat === '全部' ? '全部' : state.cat) + ' · ' + (state.area === '全部' ? '全部地区' : state.area) + '（' + arr.length + '）';
@@ -77,8 +110,8 @@
   }
 
   window.LibraryPage = {
-    setCat: function (c) { state.cat = c; render(); },
-    setArea: function (a) { state.area = a; render(); },
+    setCat: function (c) { state.cat = c; render('cat'); },
+    setArea: function (a) { state.area = a; render('area'); },
     toggleSort: function () { state.sortHot = !state.sortHot; render(); }
   };
 
@@ -89,9 +122,9 @@
   };
 
   RadioUI.bindLifeCycle({
-    onLoad: render,
+    onLoad: function () { render('both'); },
     onShow: function () {
-      render();
+      render('both');
       if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
     },
     onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }

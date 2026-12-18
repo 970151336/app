@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>首页</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261218c">
+<link rel="stylesheet" href="../css/app.css?v=20261218f">
 </head>
 <body>
 <div class="page-scroll">
@@ -39,7 +39,7 @@
 <script src="../js/remote-catalog.js?v=20261218c"></script>
 <script src="../js/data.js?v=20261218c"></script>
 <script src="../js/store.js?v=20261218c"></script>
-<script src="../js/common.js?v=20261218c"></script>
+<script src="../js/common.js?v=20261218d"></script>
 <script src="../js/ad.js?v=20261218c"></script>
 <script>
 (function () {
@@ -49,13 +49,80 @@
   var slide = 0, slideInt = null, track = null;
   var startX = 0, startY = 0, curDx = 0, dragging = false;
 
+  /* 每次打开首页重新抽取 banner / 热门 / 推荐；refresh() 期间沿用当次结果不重抽，
+     避免正在听歌时列表自己跳动。最近收听读 state.hist（真实记录），不参与随机。 */
+  var pick = { banners: [], hot: [], rec: [] };
+  var BANNER_ICON = { '新闻': 'public', '音乐': 'queue_music', '交通': 'directions_car', '财经': 'trending_up', '戏曲': 'music_note', '体育': 'sports_esports', '故事': 'menu_book', '生活': 'favorite', '综合': 'radio' };
+
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+  function hotPool(limit) {
+    return D.STATIONS.slice().sort(function (a, b) { return b.votes - a.votes; }).slice(0, limit);
+  }
+  function pickBanners() {
+    /* 优先挑有 logo 的台（banner 用 logo 当背景）；logo 不够再退回全量热门 */
+    var withLogo = hotPool(240).filter(function (s) { return !!s.logo; });
+    var pool = shuffle(withLogo.length >= 6 ? withLogo : hotPool(60));
+    var out = [], used = {};
+    function take(pred) {
+      for (var i = 0; i < pool.length; i++) {
+        var s = pool[i];
+        if (used[s.id]) continue;
+        if (pred && !pred(s)) continue;
+        used[s.id] = 1;
+        out.push({
+          tag: s.cat + ' · 直播', title: s.name, sub: s.area + ' · ' + s.lang,
+          c: [s.color, s.color + '99'], icon: BANNER_ICON[s.cat] || 'radio', sid: s.id, logo: s.logo || ''
+        });
+        return true;
+      }
+      return false;
+    }
+    take(null);
+    if (!take(function (s) { return s.cat === '新闻'; })) take(null);
+    if (!take(function (s) { return s.lang === '粤语' || s.cat === '音乐'; })) take(null);
+    while (out.length < 3 && pool.length > out.length) take(null);
+    return out;
+  }
+  function pickHot() {
+    return shuffle(hotPool(80)).slice(0, 6);
+  }
+  function pickRec() {
+    var prev = {};
+    pick.rec.forEach(function (s) { prev[s.id] = 1; });
+    var pool = shuffle(D.STATIONS), out = [];
+    for (var i = 0; i < pool.length && out.length < 6; i++) {
+      if (prev[pool[i].id]) continue;
+      out.push(pool[i]);
+    }
+    return out.length ? out : shuffle(D.STATIONS).slice(0, 6);
+  }
+  function pickAll() {
+    pick.banners = pickBanners();
+    pick.hot = pickHot();
+    pick.rec = pickRec();
+  }
+
   function renderBanner() {
+    slide = 0;
+    var list = pick.banners;
     $('banner').innerHTML =
-      '<div class="banner-track" id="bannerTrack">' + D.BANNERS.map(function (b, i) {
-        return '<div class="slide" style="background:linear-gradient(120deg,' + b.c[0] + ',' + b.c[1] + ')" onclick="RadioUI.playStation(' + b.sid + ')">' +
-          '<span class="tag">' + b.tag + '</span><h2>' + b.title + '</h2><p>' + b.sub + '</p><span class="material-icons">' + b.icon + '</span></div>';
+      '<div class="banner-track" id="bannerTrack">' + list.map(function (b, i) {
+        var hasLogo = !!b.logo;
+        return '<div class="slide' + (hasLogo ? '' : ' nologo') + '" style="background:linear-gradient(120deg,' + b.c[0] + ',' + b.c[1] + ')" onclick="RadioUI.playStation(' + b.sid + ')">' +
+          (hasLogo
+            ? '<img class="slide-bg" src="' + S.esc(S.logoUrl(b.logo)) + '" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add(\'nologo\');this.remove()"><div class="slide-mask"></div>'
+            : '') +
+          '<span class="tag">' + b.tag + '</span><h2>' + b.title + '</h2><p>' + b.sub + '</p>' +
+          '<span class="material-icons">' + b.icon + '</span></div>';
       }).join('') + '</div>' +
-      '<div class="dots">' + D.BANNERS.map(function (_, i) {
+      '<div class="dots">' + list.map(function (_, i) {
         return '<i class="' + (i === slide ? 'on' : '') + '" onclick="event.stopPropagation();HomePage.goSlide(' + i + ')"></i>';
       }).join('') + '</div>';
     track = $('bannerTrack');
@@ -75,25 +142,19 @@
     }).join('');
   }
 
-  function hotStations() {
-    return D.STATIONS.slice().sort(function (a, b) { return b.votes - a.votes; }).slice(0, 6);
-  }
-
-  function renderHot() { S.sync(); RadioUI.renderList('hotList', hotStations()); }
+  function renderHot() { S.sync(); RadioUI.renderList('hotList', pick.hot); }
 
   function renderRec() {
-    var sorted = D.STATIONS.slice().sort(function (a, b) { return b.votes - a.votes; });
     var html = '';
-    for (var i = 0; i < 6; i++) {
-      var s = sorted[(i + state.recSeed) % sorted.length];
-      if (!s) continue;
+    pick.rec.forEach(function (s) {
       var reason = (D.REASON_BY_CAT && D.REASON_BY_CAT[s.cat]) || '为你推荐';
-      var artInner = '<span class="ra-fb">' + s.letter + '</span>' + (s.logo ? '<img src="' + S.esc(s.logo) + '" alt="" onerror="this.remove()">' : '');
-      html += '<div class="rec-card press" onclick="RadioPage.openDetail(' + s.id + ')">' +
-        '<div class="rec-art" style="background:' + S.grad(s.color) + '"><span class="live"><span class="live-dot"></span>LIVE</span>' + artInner + '</div>' +
+      var artInner = '<span class="ra-fb">' + s.letter + '</span>' + (s.logo ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.remove()">' : '');
+      html += '<div class="rec-card press" onclick="RadioUI.playStation(' + s.id + ')">' +
+        '<div class="rec-art" style="background:' + S.grad(s.color) + '"><span class="live"><span class="live-dot"></span>LIVE</span>' +
+        '<span class="rec-go material-icons" onclick="event.stopPropagation();RadioPage.openDetail(' + s.id + ')" aria-label="查看详情">chevron_right</span>' + artInner + '</div>' +
         '<div class="rec-reason">' + reason + '</div>' +
         '<div class="rec-name">' + s.name + '</div><div class="rec-sub">' + s.freq + ' · ' + S.fmtVotes(S.onlineOf(s)) + ' 人在听</div></div>';
-    }
+    });
     $('recCards').innerHTML = html;
   }
 
@@ -112,12 +173,15 @@
   }
 
   function goSlide(i) {
-    slide = (i + D.BANNERS.length) % D.BANNERS.length;
+    var n = pick.banners.length;
+    if (!n) return;
+    slide = (i + n) % n;
     applySlide(true); restartSlide();
   }
 
   function restartSlide() {
     clearInterval(slideInt);
+    if (!pick.banners.length) return;
     slideInt = setInterval(function () { goSlide(slide + 1); }, 4000);
   }
 
@@ -159,19 +223,20 @@
       try { window.top.RadioPendingFilter = { cat: c }; } catch (e) {}
       RadioUI.switchTab(1);
     },
-    reshuffleRec: function () { state.recSeed = (state.recSeed + 1) % D.STATIONS.length; renderRec(); RadioUI.toast('已为你换一批推荐'); }
+    reshuffleRec: function () { pick.rec = pickRec(); renderRec(); RadioUI.toast('已为你换一批推荐'); }
   };
 
   window.RadioPage = {
     openDetail: function (id) { RadioUI.goDetail(id); },
     toggleFav: function (id) { RadioUI.toggleFav(id); S.sync(); renderHot(); renderRecent(); },
-    refresh: renderAll
+    /* 外壳在播放状态变化/收藏变化时高频调用 refresh：沿用本次抽取结果，不重抽、不重置轮播 */
+    refresh: function () { renderHot(); renderRec(); renderRecent(); }
   };
 
   RadioUI.bindLifeCycle({
-    onLoad: function () { renderAll(); bindSwipe(); restartSlide(); },
+    onLoad: function () { pickAll(); renderAll(); bindSwipe(); restartSlide(); },
     onShow: function () {
-      renderHot(); renderRecent();
+      pickAll(); renderBanner(); renderHot(); renderRec(); renderRecent(); restartSlide();
       if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
     },
     onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }
