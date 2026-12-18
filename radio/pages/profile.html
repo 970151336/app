@@ -20,7 +20,7 @@
   <div class="p-stats">
     <div class="p-stat press" onclick="RadioUI.switchTab(3)"><b id="statFav">0</b><p>收藏</p></div>
     <div class="p-stat press" onclick="RadioUI.goHistory()"><b id="statHis">0</b><p>历史</p></div>
-    <div class="p-stat"><b id="statMin">0</b><p>收听分钟</p></div>
+    <div class="p-stat"><b id="statMin">0</b><p>今日收听(分钟)</p></div>
   </div>
 
   <div class="menu">
@@ -29,7 +29,7 @@
     <div class="mi" onclick="ProfilePage.openQuality()"><div class="mic" style="background:#0A84FF"><span class="material-icons">high_quality</span></div><span class="ml">播放音质</span><span class="mv" id="menuQualityVal">标准 128k</span><span class="chev material-icons">chevron_right</span></div>
     <div class="mi"><div class="mic" style="background:#64748B"><span class="material-icons">dark_mode</span></div><span class="ml">深色模式</span><div class="switch on" id="swTheme" onclick="ProfilePage.toggleTheme(this)"></div></div>
     <div class="mi"><div class="mic" style="background:#FF453A"><span class="material-icons">notifications</span></div><span class="ml">开播提醒</span><div class="switch on" id="swNotify" onclick="ProfilePage.toggleSwitch(this,'开播提醒')"></div></div>
-    <div class="mi" onclick="ProfilePage.clearCache()"><div class="mic" style="background:#30D158"><span class="material-icons">cleaning_services</span></div><span class="ml">清除缓存</span><span class="mv" id="cacheVal">23.6 MB</span><span class="chev material-icons">chevron_right</span></div>
+    <div class="mi" onclick="ProfilePage.clearCache()"><div class="mic" style="background:#30D158"><span class="material-icons">cleaning_services</span></div><span class="ml">清除缓存</span><span class="mv" id="cacheVal">0 B</span><span class="chev material-icons">chevron_right</span></div>
     <div class="mi" onclick="RadioUI.toast('声波电台 v2.0 · iOS 风格 H5 原型')"><div class="mic" style="background:#8E8E93"><span class="material-icons">info</span></div><span class="ml">关于声波电台</span><span class="mv">v2.0</span><span class="chev material-icons">chevron_right</span></div>
   </div>
 </div>
@@ -38,7 +38,7 @@
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
 <script src="../js/remote-catalog.js?v=20261218c"></script>
 <script src="../js/data.js?v=20261218c"></script>
-<script src="../js/store.js?v=20261218c"></script>
+<script src="../js/store.js?v=20261218d"></script>
 <script src="../js/common.js?v=20261218f"></script>
 <script src="../js/ad.js?v=20261218c"></script>
 <script>
@@ -47,10 +47,24 @@
   var S = window.RadioStore, state = S.state;
   var $ = function (id) { return document.getElementById(id); };
 
+  /* 本地数据占用：按字节真实统计 localStorage 里的全部键值（UTF-8 字节数），
+     原实现把字符数 /1024 当成 MB，实际是 KB，单位错了；且初始 "23.6 MB" 是写死的假值。 */
   function cacheSize() {
-    var total = 0;
-    for (var k in localStorage) { if (localStorage.hasOwnProperty(k)) total += (localStorage[k] || '').length; }
-    return (total / 1024).toFixed(1);
+    var bytes = 0;
+    try {
+      for (var k in localStorage) {
+        if (Object.prototype.hasOwnProperty.call(localStorage, k)) {
+          var v = localStorage.getItem(k);
+          bytes += new Blob([k, v || '']).size;
+        }
+      }
+    } catch (e) {}
+    return bytes;
+  }
+  function fmtSize(b) {
+    if (b < 1024) return b + ' B';
+    if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+    return (b / 1024 / 1024).toFixed(1) + ' MB';
   }
 
   function render() {
@@ -62,7 +76,7 @@
     $('menuQualityVal').textContent = state.quality;
     $('swTheme').classList.toggle('on', state.dark);
     $('swNotify').classList.toggle('on', localStorage.getItem('sw_notify') !== '0');
-    $('cacheVal').textContent = cacheSize() + ' MB';
+    $('cacheVal').textContent = fmtSize(cacheSize());
     document.body.classList.toggle('light', !state.dark);
   }
 
@@ -88,13 +102,14 @@
       RadioUI.toast(state.dark ? '深色模式已开启' : '浅色模式已开启');
     },
     clearCache: function () {
-      RadioUI.openConfirm('清除缓存', '将清除本地离线缓存，不影响收藏、历史与评论', function () {
-        var keep = ['sw_favs', 'sw_hist', 'sw_sh', 'sw_comments', 'sw_min', 'sw_dark', 'sw_quality', 'sw_volume', 'sw_notify'];
-        var snapshot = {};
-        keep.forEach(function (k) { snapshot[k] = localStorage.getItem(k); });
-        localStorage.clear();
-        keep.forEach(function (k) { if (snapshot[k] !== null) localStorage.setItem(k, snapshot[k]); });
-        $('cacheVal').textContent = '0 MB'; RadioUI.toast('缓存已清除');
+      RadioUI.openConfirm('清除全部本地数据', '将清空收藏、收听历史、最近收听、搜索记录、评论、今日收听时长等全部本地数据，清除后不可恢复', function () {
+        if (typeof RadioUI.clearAllData === 'function') RadioUI.clearAllData();   // 外壳：清 localStorage + 重置外壳态 + 刷新各页
+        try { localStorage.clear(); } catch (e) {}                                  // 兜底：单独打开本页时也能清干净
+        // 本页内存态同步回默认值（sync 的 fallback 会沿用旧值，需显式重置）
+        state.favs = new Set(); state.hist = []; state.searchHist = []; state.comments = {};
+        state.minutes = 0; state.dark = true; state.quality = '标准 128k'; state.volume = 70;
+        render();                                                                   // 收藏 0 / 历史 0 / 今日收听 0 / 主题恢复深色
+        if (typeof RadioUI.toast === 'function') RadioUI.toast('已清空全部本地数据');
       });
     }
   };

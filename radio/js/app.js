@@ -9,7 +9,7 @@
   'use strict';
 
   /* 外壳自身依赖：数据层 / 状态层，按序动态注入（入口只引框架库与本控制器） */
-  var DEPS = ['js/remote-catalog.js?v=20261218', 'js/data.js?v=20261218', 'js/store.js?v=20261218c'];
+  var DEPS = ['js/remote-catalog.js?v=20261218', 'js/data.js?v=20261218', 'js/store.js?v=20261218d'];
   function loadScript(src) {
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
@@ -108,7 +108,7 @@
       clearNativeTimer();
       state.loading = false; state.error = true; state.playing = false;
       setMediaState('none');
-      stopProg(); stopMinuteCount(); updatePlayUI(); refreshPages();
+      stopProg(); updatePlayUI(); refreshPages();
     }
 
     /* 起播失败兜底：hls.js 的 ERROR 里调用；原生失败则转 hls.js */
@@ -159,7 +159,7 @@
         var cur = D.byId(state.current);
         if (cur) updateMediaSession(cur);   // 兜底：恢复播放/热更新后补齐锁屏元数据
         setMediaState('playing');
-        updatePlayUI(); startProg(); startMinuteCount(); refreshPages();
+        updatePlayUI(); startProg(); refreshPages();
       });
       // 直播流会周期性触发 waiting/stalled（拉下一个分片的间隙），属正常现象。
       // 只有「起播前且非用户暂停」才进入缓冲态；播放中或用户主动暂停时忽略，
@@ -217,7 +217,7 @@
         '<div class="player-top">' +
           '<div class="glass-btn press" onclick="RadioUI.closePlayer()"><span class="material-icons">keyboard_arrow_down</span></div>' +
           '<span class="now">正在直播 · LIVE</span>' +
-          '<div class="glass-btn press" onclick="RadioUI.doShare(\'微信好友\')"><span class="material-icons">ios_share</span></div>' +
+          '<div class="glass-btn press" onclick="RadioUI.doShare(\'微信好友\')" aria-label="分享"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m0 0L8 7m4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></div>' +
         '</div>' +
         '<div class="p-disc" id="pDisc"><div class="inner" id="pLogo">声</div></div>' +
         '<div class="p-title"><h2 id="pName">—</h2><p id="pSub">—</p>' +
@@ -233,7 +233,7 @@
           '<div id="subFav" onclick="RadioUI.toggleFav()"><span class="material-icons" id="subFavIcon">favorite_border</span>收藏</div>' +
           '<div id="subTimer" onclick="RadioUI.renderTimerOpts();RadioUI.openSheet(\'sheetTimer\')"><span class="material-icons">bedtime</span>定时</div>' +
           '<div onclick="RadioUI.renderQualityOpts();RadioUI.openSheet(\'sheetQuality\')"><span class="material-icons">high_quality</span>音质</div>' +
-          '<div onclick="RadioUI.doShare(\'微信好友\')"><span class="material-icons">ios_share</span>分享</div>' +
+          '<div onclick="RadioUI.doShare(\'微信好友\')"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V3m0 0L8 7m4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>分享</div>' +
         '</div>' +
         '<div class="p-vol"><span class="material-icons press" id="muteBtn" onclick="RadioUI.toggleMute()" title="点此取消静音">volume_off</span>' +
           '<input type="range" min="0" max="100" value="70" id="volRange" oninput="RadioUI.setVolume(this.value)">' +
@@ -314,13 +314,13 @@
         // 主动暂停：清除缓冲态并打标记，避免残留 stalled 事件把 loading 卡住
         pausedByUser = true;
         state.playing = false; state.loading = false;
-        audio.pause(); stopProg(); stopMinuteCount();
+        audio.pause(); stopProg();
         setMediaState('paused');
       } else {
         // 恢复播放：清标记，直接续播已缓冲的流
         pausedByUser = false;
         state.loading = false; state.playing = true;
-        playAudio(); startProg(); startMinuteCount();
+        playAudio(); startProg();
       }
       updatePlayUI();
       refreshPages();
@@ -379,26 +379,33 @@
       $('progTime').textContent = '已收听 ' + S.fmt(state.sec);
     }
 
-    var progTimer = null, minInt = null;
+    /* 收听时长：只统计「今天」。播放中每秒累计，满 60 秒记 1 分钟（暂停保留余数，
+       跨天由 store.addMinute 自动归零）；不再用单独的 60s 定时器，避免切台/暂停丢秒。 */
+    var progTimer = null, listenSec = 0;
     function startProg() {
       stopProg();
       progTimer = setInterval(function () {
         state.sec++;
         $('progTime').textContent = '已收听 ' + S.fmt(state.sec);
         $('progBar').style.width = (state.sec % 600) / 6 + '%';
+        listenSec++;
+        if (listenSec >= 60) {
+          listenSec = 0;
+          var m = S.addMinute();
+          flushMinuteStat(m);
+        }
       }, 1000);
     }
     function stopProg() { clearInterval(progTimer); progTimer = null; }
-
-    function startMinuteCount() {
-      stopMinuteCount();
-      minInt = setInterval(function () {
-        state.minutes++; S.save();
-        var statMin = document.getElementById('statMin');
-        if (statMin) statMin.textContent = state.minutes;
-      }, 60000);
+    /* 把今日分钟数同步到「我的」页的统计卡（页面在 iframe 里，逐个窗口更新） */
+    function flushMinuteStat(m) {
+      forEachPageWin(function (win) {
+        try {
+          var el = win.document && win.document.getElementById('statMin');
+          if (el) el.textContent = m;
+        } catch (e) {}
+      });
     }
-    function stopMinuteCount() { clearInterval(minInt); minInt = null; }
 
     function setVolume(v) {
       state.volume = +v; S.save(); audio.volume = state.volume / 100;
@@ -470,7 +477,7 @@
           if (state.timerLeft <= 0) {
             clearInterval(state.timerInt); state.timerInt = null;
             state.timerMin = 0; state.timerLeft = 0;
-            if (state.playing) { state.playing = false; audio.pause(); setMediaState('paused'); updatePlayUI(); stopProg(); stopMinuteCount(); refreshPages(); }
+            if (state.playing) { state.playing = false; audio.pause(); setMediaState('paused'); updatePlayUI(); stopProg(); refreshPages(); }
             updateTimerUI(); toast('定时时间到，已停止播放，晚安');
           } else updateTimerUI();
         }, 1000);
@@ -606,6 +613,30 @@
     }
     function runConfirmOk() { closeSheets(); if (typeof confirmOk === 'function') confirmOk(); }
 
+    /* ---------------- 清空全部本地数据 ----------------
+     * 「我的 → 清除缓存」：把 App 存在本地的数据全部抹掉，不只是缓存：
+     * 收藏 / 收听历史 / 最近收听 / 搜索记录 / 评论 / 今日收听分钟 / 主题 / 音质 / 音量 / 开播提醒。
+     * 外壳与各页面各持一份 state 副本，所以这里先清 localStorage，再把外壳内存态重置为默认，
+     * 最后 refreshPages() 让所有 iframe 重新 sync 并重绘。 */
+    function clearAllData() {
+      try { localStorage.clear(); } catch (e) {}
+      state.favs = new Set();
+      state.hist = [];
+      state.searchHist = [];
+      state.comments = {};
+      state.minutes = 0;
+      state.minutesDate = S.todayStr ? S.todayStr() : '';
+      state.dark = true;
+      state.quality = '标准 128k';
+      state.volume = 70;
+      audio.volume = 0.7;
+      var vr = $('volRange'); if (vr) vr.value = 70;
+      document.body.classList.toggle('light', !state.dark);
+      applyThemeAll();
+      syncFavUI(); syncMuteUI(); updateTimerUI(); updatePlayUI();
+      refreshPages();
+    }
+
     /* ---------------- 通知各业务页刷新 ---------------- */
     function forEachPageWin(cb) {
       function walk(win) {
@@ -644,6 +675,7 @@
       openListenerSheet: openListenerSheet,
       openConfirm: openConfirm, runConfirmOk: runConfirmOk,
       getPlayerState: getPlayerState, applyThemeAll: applyThemeAll,
+      clearAllData: clearAllData,
       refreshPages: refreshPages
     };
 

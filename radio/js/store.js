@@ -20,6 +20,18 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
 
+  /* ---------- 今日收听分钟：按天存储 { date:'YYYY-MM-DD', min:n }，跨天自动归零 ----------
+     旧版 sw_min 存的是累计数字、无日期，无法归属到某天，直接按今日 0 起算。 */
+  function todayStr() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function readTodayMinutes() {
+    var v = read(KEYS.minutes, null);
+    if (v && typeof v === 'object' && v.date === todayStr() && typeof v.min === 'number' && v.min > 0) return Math.floor(v.min);
+    return 0;
+  }
+
   /* ---------- 运行态状态（不持久化的部分） ---------- */
   var state = {
     // 播放核心
@@ -29,7 +41,8 @@
     hist: read(KEYS.hist, []),
     searchHist: read(KEYS.searchHist, []),
     comments: read(KEYS.comments, {}),
-    minutes: read(KEYS.minutes, 128),
+    minutes: readTodayMinutes(),
+    minutesDate: todayStr(),
     dark: read(KEYS.dark, true),
     quality: read(KEYS.quality, '标准 128k'),
     volume: read(KEYS.volume, 70),
@@ -39,12 +52,26 @@
     timerMin: 0, timerLeft: 0
   };
 
+  /* 若已跨天（昨天还在播、过了零点）：分钟数归零，从新的一天重新计 */
+  function ensureToday() {
+    var t = todayStr();
+    if (state.minutesDate !== t) { state.minutesDate = t; state.minutes = 0; }
+  }
+  /* 收听满 1 分钟调用：只累加今天，返回今日最新分钟数 */
+  function addMinute() {
+    ensureToday();
+    state.minutes++;
+    save();
+    return state.minutes;
+  }
+
   function save() {
     write(KEYS.favs, Array.from(state.favs));
     write(KEYS.hist, state.hist);
     write(KEYS.searchHist, state.searchHist);
     write(KEYS.comments, state.comments);
-    write(KEYS.minutes, state.minutes);
+    ensureToday();
+    write(KEYS.minutes, { date: state.minutesDate, min: state.minutes });
     write(KEYS.dark, state.dark);
     write(KEYS.quality, state.quality);
     write(KEYS.volume, state.volume);
@@ -57,7 +84,8 @@
     state.hist = read(KEYS.hist, []);
     state.searchHist = read(KEYS.searchHist, []);
     state.comments = read(KEYS.comments, {});
-    state.minutes = read(KEYS.minutes, state.minutes);
+    state.minutesDate = todayStr();
+    state.minutes = readTodayMinutes();
     state.dark = read(KEYS.dark, state.dark);
     state.quality = read(KEYS.quality, state.quality);
     state.volume = read(KEYS.volume, state.volume);
@@ -98,6 +126,7 @@
 
   w.RadioStore = {
     state: state, KEYS: KEYS, save: save, sync: sync,
+    addMinute: addMinute, todayStr: todayStr,
     esc: esc, param: param, fmtVotes: fmtVotes, fmt: fmt, onlineOf: onlineOf, grad: grad, logoUrl: logoUrl, nowLabel: nowLabel,
     toggleFav: toggleFav, hasFav: hasFav, pushHistory: pushHistory
   };
