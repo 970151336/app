@@ -4,8 +4,7 @@
  * 数据源：liveradio.m3u（上游每日测活生成）。
  * 取数顺序：内存（iframe 复用父窗口）→ 本地缓存 → 空；远程异步拉取成功后
  *   写回本地缓存、替换内存数据并刷新各页。不使用静态数据文件兜底。
- * 解析逻辑与 tools/parse_m3u.py 等价，输出同样的 window.RADIO_CATALOG 结构，
- * 因此 data.js / app.js / 各业务页无需改动字段契约。
+ * 解析后输出 window.RADIO_CATALOG 结构，data.js / app.js / 各业务页按此字段契约取数。
  *
  * iframe 场景：业务页在独立 iframe 中，父窗口会先于 iframe 完成目录加载，
  * 这里直接复用父窗口链的 RADIO_CATALOG，避免重复请求。
