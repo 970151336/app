@@ -102,6 +102,11 @@
 
 <!-- 路由初始化（对齐参考站）：注册 Tab 与主题；待外壳挂载后执行 -->
 <script>
+  /* 全局可调参数：需要改时长只改这里一处，看门狗与其它逻辑都从这里读取。
+     SPLASH_MIN_MS：闪屏最少展示时长（毫秒）；首次加载超过该时长则就绪后立即淡出。 */
+  window.RADIO_CONFIG = window.RADIO_CONFIG || {};
+  window.RADIO_CONFIG.SPLASH_MIN_MS = 1200;
+
   /* 闪屏看门狗独立于 RadioShellReady：即使外壳脚本整体加载失败，
      也会在超时后给出明确提示，绝不无限期卡在"正在加载"。 */
   (function () {
@@ -124,7 +129,7 @@
         else setTimeout(fn, 1500);   // 老 webview 无 requestIdleCallback 时延迟兜底
       } catch (e) { setTimeout(fn, 1500); }
     }
-    var MIN_SPLASH_MS = 1500;   // 闪屏最少停留 1.5 秒，避免弱网快启动时一闪而过
+    var MIN_SPLASH_MS = window.RADIO_CONFIG.SPLASH_MIN_MS;   // 取值来自全局配置，避免各处硬编码
     (function check() {
       if (document.querySelector('#ttk-app .tab-item')) {
         var s = document.getElementById('ttkSplash');
