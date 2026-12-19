@@ -1,15 +1,15 @@
 /* ============================================================
  * 声波电台 · 实时目录（运行时拉取远程 m3u，替代本地静态数据）
  * ------------------------------------------------------------
- * 数据源：gh-proxy 转发的 liveradio.m3u（上游每日测活生成）。
- * 每次页面运行都会重新拉取，URL 带时间戳穿透 CDN 缓存；不使用 localStorage 缓存。
+ * 数据源：liveradio.m3u（上游每日测活生成）。
+ * 取数顺序：内存（iframe 复用父窗口）→ 本地缓存 → 空；远程异步拉取成功后
+ *   写回本地缓存、替换内存数据并刷新各页。不使用静态数据文件兜底。
  * 解析逻辑与 tools/parse_m3u.py 等价，输出同样的 window.RADIO_CATALOG 结构，
  * 因此 data.js / app.js / 各业务页无需改动字段契约。
  *
  * iframe 场景：业务页在独立 iframe 中，父窗口会先于 iframe 完成目录加载，
- * 这里直接复用 window.parent.RADIO_CATALOG，避免重复请求。
- * 网络失败兜底：同步读取本地 js/stations-data.js 并执行（仅失败时使用）。
- * 注意：同步 XHR 仅用于本脚本，需经 HTTP 服务访问（file:// 不接受跨域 XHR）。
+ * 这里直接复用父窗口链的 RADIO_CATALOG，避免重复请求。
+ * 关键点：绝不对远程 URL 用同步 XHR —— 网络卡住时主线程不会冻结。
  * ============================================================ */
 (function (w) {
   'use strict';
@@ -195,29 +195,110 @@
     return { CATS: cats, AREAS: areas, STATIONS: stations, BANNERS: bannerPicks, LISTENERS: listeners };
   }
 
-  function fetchText(url) {
+  /* ---------- 取数策略（非阻塞）：内存 → 本地缓存 → 空；远程回来热更新 ----------
+   * 1) 内存：本窗口/父窗口已有 RADIO_CATALOG 直接复用，零请求零等待。
+   * 2) 本地缓存：远程每次成功后把目录写入 localStorage（sw_catalog_cache）；
+   *    启动时同步读出，展示的是上次成功拉取的真实数据。
+   * 3) 空：本地也没有就以空目录启动，等远程回来填充（不用静态文件兜底）。
+   * 4) 远程热更新：异步 XHR（带超时）拉实时 m3u，成功后原地更新内存 + 写回本地缓存
+   *    + 通知各页刷新；失败/超时静默保留现有数据。
+   * 清缓存：只删本地 localStorage，不动内存 RADIO_CATALOG。
+   * 关键：绝不对远程 URL 使用同步 XHR —— 网络卡住时主线程不会冻结。 */
+  var CACHE_KEY = 'sw_catalog_cache';
+
+  function emptyCatalog() {
+    return { CATS: ['全部'], AREAS: ['全部'], STATIONS: [], BANNERS: [], LISTENERS: [], SOURCE: 'empty' };
+  }
+
+  /* 读本地缓存：同步、毫秒级；结构不完整或解析失败视为无缓存 */
+  function readCache() {
+    try {
+      var raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return null;
+      var obj = JSON.parse(raw);
+      var c = obj && obj.catalog;
+      if (!c || !c.STATIONS || !c.STATIONS.length || !c.CATS || !c.AREAS) return null;
+      return c;
+    } catch (e) { return null; }
+  }
+
+  /* 写本地缓存：远程每次成功后覆盖。localStorage 容量有限，超限则静默跳过，不影响使用。 */
+  function writeCache(catalog) {
+    try {
+      var slim = {
+        catalog: {
+          CATS: catalog.CATS, AREAS: catalog.AREAS, STATIONS: catalog.STATIONS,
+          BANNERS: catalog.BANNERS, LISTENERS: catalog.LISTENERS,
+          FETCHED_AT: catalog.FETCHED_AT || Date.now(), SOURCE_URL: catalog.SOURCE_URL || M3U_URL
+        },
+        savedAt: Date.now()
+      };
+      localStorage.setItem(CACHE_KEY, JSON.stringify(slim));
+    } catch (e) { console.warn('[remote-catalog] 目录缓存写入失败（容量超限），不影响使用', e); }
+  }
+
+  /* 原地更新目录，保持数组引用不变（data.js / 各 iframe 持有的引用自动生效） */
+  function applyCatalog(catalog) {
+    var C = w.RADIO_CATALOG;
+    if (!C) { w.RADIO_CATALOG = catalog; return; }
+    ['CATS', 'AREAS', 'STATIONS', 'BANNERS', 'LISTENERS'].forEach(function (k) {
+      var target = C[k] || [];
+      var incoming = catalog[k] || [];
+      try { target.splice.apply(target, [0, target.length].concat(incoming)); }
+      catch (e) { C[k] = incoming; }
+    });
+    C.SOURCE = 'live';
+    C.FETCHED_AT = catalog.FETCHED_AT;
+    C.SOURCE_URL = catalog.SOURCE_URL;
+    // 远程成功后写回本地缓存：下次启动直接从本地读上次成功的真实数据
+    writeCache(C);
+  }
+
+  /* 远程目录更新后：重算派生字段并通知各页面重绘（异常被隔离，不影响其它页） */
+  function refreshAfterUpdate() {
+    var D = w.RADIO_DATA, C = w.RADIO_CATALOG;
+    if (D && C) {
+      var hot = C.STATIONS.slice().sort(function (a, b) { return b.votes - a.votes; })
+        .slice(0, 8).map(function (s) { return s.name; });
+      D.HOT_WORDS = hot.length >= 5 ? hot : C.CATS.slice(1, 6);
+    }
+    try { if (w.RadioUI && typeof w.RadioUI.refreshPages === 'function') w.RadioUI.refreshPages(); } catch (e) {}
+  }
+
+  function fetchRemoteAsync() {
+    var day = new Date().toISOString().slice(0, 10);
+    var url = M3U_URL + (M3U_URL.indexOf('?') < 0 ? '?' : '&') + '_d=' + day;
     var xhr = new XMLHttpRequest();
-    xhr.open('GET', url, false);
-    xhr.setRequestHeader('Accept', 'text/plain');
-    xhr.send(null);
-    if (xhr.status >= 200 && xhr.status < 300) return xhr.responseText;
-    throw new Error('HTTP ' + xhr.status);
+    xhr.open('GET', url, true);            // 异步：绝不阻塞主线程
+    xhr.timeout = 6000;
+    try { xhr.setRequestHeader('Accept', 'text/plain'); } catch (e) {}
+    xhr.onload = function () {
+      if (xhr.status < 200 || xhr.status >= 300) return;
+      try {
+        var catalog = buildCatalog(xhr.responseText);
+        if (!catalog.STATIONS.length) return;
+        catalog.FETCHED_AT = Date.now();
+        catalog.SOURCE_URL = M3U_URL;
+        applyCatalog(catalog);
+        w.RADIO_CATALOG_SOURCE = 'live';
+        refreshAfterUpdate();
+      } catch (e) { console.warn('[remote-catalog] 解析远程目录失败，保留本地基线', e); }
+    };
+    xhr.onerror = xhr.ontimeout = function () {
+      console.info('[remote-catalog] 实时目录不可用，保留当前数据（内存/本地缓存），不影响使用');
+    };
+    try { xhr.send(null); } catch (e) {}
   }
 
-  function fallbackLocal() {
-    var src = (w.document.currentScript && w.document.currentScript.src) || '';
-    var base = src.replace(/remote-catalog\.js.*$/, '') || 'js/';
-    var text = fetchText(base + 'stations-data.js');
-    (0, w.eval)(text);
-  }
-
-  /* iframe：沿父窗口链向上找已加载的实时目录，直接复用，零额外请求。
-     框架可能是多层 iframe（宿主 > tab 容器 > 业务页），故逐级向上。 */
+  /* iframe：沿父窗口链向上找已加载的目录，直接复用同一对象，零额外请求。
+     框架可能是多层 iframe（宿主 > tab 容器 > 业务页），故逐级向上。
+     关键：即使父目录暂时为空（冷启动、远程未回）也要复用——这样顶层远程数据
+     回来后原地 splice 更新数组，所有 iframe 通过共享引用自动同步，蒙版得以揭开。 */
   try {
     var p = w.parent, depth = 0;
     while (p && p !== w && depth++ < 5) {
       var pc = p.RADIO_CATALOG;
-      if (pc && pc.STATIONS && pc.STATIONS.length) {
+      if (pc && pc.STATIONS) {
         w.RADIO_CATALOG = pc;
         w.RADIO_CATALOG_SOURCE = pc.SOURCE || 'parent';
         return;
@@ -226,27 +307,39 @@
     }
   } catch (e) {}
 
-  /* 主流程：实时拉取 + 解析。
-     同一次页面会话只拉一次：脚本级标记，避免父窗口与多 iframe 重复执行时各自请求。 */
-  if (w.__remoteCatalogLoading) return;
-  w.__remoteCatalogLoading = true;
-  try {
-    // 时间戳精确到"日"：保证拿到当日最新目录，同时让同一天的刷新可命中 CDN 缓存，
-    // 避免每次刷新生成新 URL 造成请求风暴（不落地任何本地缓存数据）。
-    var day = new Date().toISOString().slice(0, 10);
-    var url = M3U_URL + (M3U_URL.indexOf('?') < 0 ? '?' : '&') + '_d=' + day;
-    var catalog = buildCatalog(fetchText(url));
-    if (!catalog.STATIONS.length) throw new Error('空目录');
-    catalog.SOURCE = 'live';
-    catalog.FETCHED_AT = Date.now();
-    catalog.SOURCE_URL = M3U_URL;
-    w.RADIO_CATALOG = catalog;
-    w.RADIO_CATALOG_SOURCE = 'live';
-  } catch (err) {
-    console.error('[remote-catalog] 实时拉取失败，回退本地目录：', err);
-    try { fallbackLocal(); } catch (e2) { console.error('[remote-catalog] 本地兜底也失败：', e2); }
-    w.RADIO_CATALOG_SOURCE = 'fallback';
+  /* 主流程（非阻塞）：
+     1) 内存：iframe 复用父目录成功（上面已 return），或本窗口已有目录 → 直接用。
+     2) 本地缓存：读上次远程成功后写入的 sw_catalog_cache（真实数据）。
+     3) 空：本地也没有 → 用空目录启动，等远程回来填充（不读静态文件）。
+     4) 顶层窗口异步拉远程；成功则写本地缓存 + 替换内存 + 刷新各页，失败静默保留。
+     任何一环异常都被 try 隔离，绝不会让整个应用卡住或白屏。 */
+  if (w.__remoteCatalogBooted) return;
+  w.__remoteCatalogBooted = true;
+
+  function hasData(c) { return c && c.STATIONS && c.STATIONS.length; }
+
+  /* ① 内存已有（如 iframe 复用父窗口）→ 直接用 */
+  if (!hasData(w.RADIO_CATALOG)) {
+    /* ② 本地缓存（上次远程成功的真实数据） */
+    var cached = readCache();
+    if (hasData(cached)) {
+      w.RADIO_CATALOG = cached;
+      w.RADIO_CATALOG_SOURCE = 'cache';
+    } else {
+      /* ③ 本地也没有 → 空目录，等远程回来填充（不用静态数据兜底） */
+      w.RADIO_CATALOG = emptyCatalog();
+      w.RADIO_CATALOG_SOURCE = 'empty';
+    }
+  }
+  if (!w.RADIO_CATALOG_SOURCE) w.RADIO_CATALOG_SOURCE = 'memory';
+
+  /* ④ 只有顶层窗口发起远程异步拉取：iframe 复用父目录对象，避免重复请求风暴 */
+  var isTop = true;
+  try { isTop = (w.top === w); } catch (e) {}
+  if (isTop && !w.__remoteFetching) {
+    w.__remoteFetching = true;
+    fetchRemoteAsync();
   }
 
-  w.RadioCatalog = { URL: M3U_URL, build: buildCatalog, parse: parseM3u };
+  w.RadioCatalog = { URL: M3U_URL, build: buildCatalog, parse: parseM3u, refresh: fetchRemoteAsync };
 })(window);

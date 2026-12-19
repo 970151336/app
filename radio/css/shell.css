@@ -107,6 +107,17 @@
 .opt-list .oic .material-icons{font-size:18px}
 .confirm-btns{display:flex;gap:12px;margin-top:10px}
 .confirm-btns button{flex:1;padding:13px 0;border-radius:14px;font-size:14px;font-weight:600;cursor:pointer}
+/* 确认弹框里的可选附加项（默认隐藏/不勾选）：说明文字下方一行，左侧文案 + 右侧圆形勾选框 */
+.sheet .sub.has-opt{margin-bottom:10px}
+.cf-opt{display:none;align-items:center;gap:12px;background:var(--card2,#2C2C2E);border-radius:14px;padding:11px 12px;margin-bottom:10px;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cf-opt.show{display:flex}
+.cf-opt:active{opacity:.85}
+.cf-opt-t{flex:1;min-width:0}
+.cf-opt-t b{display:block;font-size:13px;font-weight:600;color:var(--text,#F5F5F7);line-height:1.35}
+.cf-opt-t span{display:block;font-size:11px;color:var(--faint,#636366);line-height:1.45;margin-top:2px}
+.cf-chk{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--faint,#636366);display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:background .15s,border-color .15s;color:transparent}
+.cf-chk .material-icons{font-size:15px;line-height:1}
+.cf-chk.on{background:var(--accent,#FF6A3D);border-color:var(--accent,#FF6A3D);color:#fff}
 .btn-ghost{background:var(--card2,#2C2C2E);color:var(--sub,#98989D)}
 .btn-danger{background:var(--red,#FF453A);color:#fff}
 .comment-input{width:100%;min-height:96px;background:var(--card2,#2C2C2E);border:none;border-radius:14px;padding:12px;color:var(--text,#F5F5F7);font-size:14px;outline:none;resize:none}

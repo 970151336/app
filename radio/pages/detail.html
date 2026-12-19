@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>电台详情</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261218h">
+<link rel="stylesheet" href="../css/app.css?v=20261220g">
 </head>
 <body>
 <div class="page-scroll sub">
@@ -17,18 +17,21 @@
 
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
-<script src="../js/remote-catalog.js?v=20261218c"></script>
-<script src="../js/data.js?v=20261218c"></script>
-<script src="../js/store.js?v=20261218e"></script>
-<script src="../js/common.js?v=20261218f"></script>
-<script src="../js/ad.js?v=20261218c"></script>
+<script src="../js/runtime.js?v=20261219g"></script>
+<script src="../js/common.js?v=20261220g"></script>
+<script src="../js/ad.js?v=20261220c"></script>
 <script>
 (function () {
   'use strict';
   var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
   var $ = function (id) { return document.getElementById(id); };
 
-  function currentId() { return Number(S.param('id')); }
+  /* 数据层已全局单例（store 来自外壳），S.param 读的是外壳 URL（无 id）；
+     详情页 id 必须读本 iframe 自己的地址，独立打开/在路由内都一致。 */
+  function currentId() {
+    try { return Number(new URLSearchParams(window.location.search).get('id')); }
+    catch (e) { return 0; }
+  }
 
   function render() {
     S.sync();
@@ -36,7 +39,7 @@
     var s = D.byId(id);
     if (!s) return;
     var faved = S.hasFav(id);
-    var ps = (typeof RadioUI.getPlayerState === 'function') ? RadioUI.getPlayerState() : { current: state.current, playing: state.playing };
+    var ps = (typeof RadioUI.getPlayerState === 'function') ? (RadioUI.getPlayerState() || { current: state.current, playing: state.playing }) : { current: state.current, playing: state.playing };
     var isCur = ps.current === id && ps.playing;
     var nowH = new Date().getHours();
     var comments = (state.comments[id] || []).concat(D.COMMENT_POOL);
@@ -56,7 +59,7 @@
     }).join('');
 
     var headLogo = s.logo
-      ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+      ? '<img data-src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="var p=this.parentNode;if(p&&p.dataset.fallback)p.textContent=p.dataset.fallback">'
       : s.letter;
     $('detailBody').innerHTML =
       '<div class="d-head"><div class="logo" data-fallback="' + S.esc(s.letter) + '" style="background:' + S.grad(s.color) + '">' + headLogo + '</div>' +
@@ -73,7 +76,7 @@
   window.DetailPage = {
     togglePlay: function () {
       var id = currentId();
-      var ps = (typeof RadioUI.getPlayerState === 'function') ? RadioUI.getPlayerState() : { current: state.current, playing: state.playing };
+      var ps = (typeof RadioUI.getPlayerState === 'function') ? (RadioUI.getPlayerState() || { current: state.current, playing: state.playing }) : { current: state.current, playing: state.playing };
       if (ps.current === id && ps.playing) RadioUI.togglePlay();   // 当前台正在播 → 暂停
       else RadioUI.playStation(id);                                // 其他台/已停止 → 起播
     },

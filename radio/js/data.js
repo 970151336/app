@@ -1,11 +1,29 @@
 /* ============================================================
  * 声波电台 · 数据层（组装）
- * 目录电台（名称/分类/地区/流地址/logo 等）来自自动生成的 js/stations-data.js
+ * 目录电台（名称/分类/地区/流地址/logo 等）由 remote-catalog.js 提供
  * （window.RADIO_CATALOG）；本文件只保留 UI 层静态 mock 与对外装配。
- * 后期接真实接口时，仅需替换 RADIO_CATALOG 的取数方式，页面渲染逻辑无需改动。
+ * 不使用静态数据文件兜底：目录缺失时仅复用父窗口，否则留空等远程回来。
  * ============================================================ */
 (function (w) {
   'use strict';
+
+  /* 兜底：若本窗口没有目录（如 remote-catalog.js 加载失败），
+     沿父窗口链复用（同域 iframe 可直接取对象）；父窗口也没有就留空，
+     等远程目录回来后由 applyCatalog 原地填充。不读静态数据文件。 */
+  function ensureCatalog() {
+    if (w.RADIO_CATALOG && w.RADIO_CATALOG.STATIONS && w.RADIO_CATALOG.STATIONS.length) return;
+    try {
+      var p = w.parent, d = 0;
+      while (p && p !== w && d++ < 5) {
+        if (p.RADIO_CATALOG && p.RADIO_CATALOG.STATIONS && p.RADIO_CATALOG.STATIONS.length) {
+          w.RADIO_CATALOG = p.RADIO_CATALOG;
+          return;
+        }
+        p = p.parent;
+      }
+    } catch (e) {}
+  }
+  ensureCatalog();
 
   var CATALOG = w.RADIO_CATALOG || { CATS: ['全部'], AREAS: ['全部'], STATIONS: [], BANNERS: [], LISTENERS: [] };
 

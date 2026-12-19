@@ -38,6 +38,15 @@ body{
 .material-icons{font-size:24px;line-height:1;vertical-align:middle}
 button{font-family:inherit;border:none;background:none;color:inherit;cursor:pointer}
 input,textarea{font-family:inherit}
+
+/* 数据加载蒙版：盖住首屏固定结构，数据回来并刷新后淡出移除 */
+.data-mask{position:fixed;inset:0;z-index:9999;background:var(--bg);display:flex;align-items:center;justify-content:center;transition:opacity .4s;overflow:hidden}
+.data-mask.gone{opacity:0;pointer-events:none}
+.dm-box{display:flex;align-items:center;justify-content:center}
+.dm-spin{width:30px;height:30px;border:3px solid var(--accent-soft);border-top-color:var(--accent);border-radius:50%;animation:dmspin .8s linear infinite;transition:opacity .2s}
+/* 蒙版立即盖住占位结构，但 1 秒内先不转圈（隐藏且暂停动画），超时才淡入 */
+.data-mask.pending .dm-spin{opacity:0;animation-play-state:paused}
+@keyframes dmspin{to{transform:rotate(360deg)}}
 .press{transition:transform .15s}
 .press:active{transform:scale(.96)}
 

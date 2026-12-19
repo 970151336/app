@@ -24,9 +24,19 @@
   #ttkSplash .spinner{width:28px;height:28px;border:2.5px solid rgba(255,255,255,.3);border-top-color:#fff;border-radius:50%;animation:ttk-splash-spin .8s linear infinite}
   @keyframes ttk-splash-spin{to{transform:rotate(360deg)}}
 </style>
+<!-- 跨站框架脚本来自 github.io。框架是 iframe 层层嵌套「串行」加载的
+     （MpTabTemplate → 导航 iframe 的 MpPageRouter/MPNavTemplate → 业务 iframe 的 MpKit），
+     弱网下每一层网络往返累加就是首屏慢的根源。这里提前 preconnect 省去 DNS/TLS 握手，
+     并并行 preload 后续才会用到的脚本，让它们与首页同时下载、真正用到时直接命中缓存。
+     preload 加 crossorigin=anonymous 与 <script src> 的 anonymous 语义匹配、复用同一份下载，避免重复请求。 -->
+<link rel="dns-prefetch" href="https://970151336.github.io">
+<link rel="preconnect" href="https://970151336.github.io" crossorigin>
+<link rel="preload" as="script" href="https://970151336.github.io/app/static/js/MpPageRouter.js" crossorigin="anonymous">
+<link rel="preload" as="script" href="https://970151336.github.io/app/static/js/MPNavTemplate.js" crossorigin="anonymous">
+<link rel="preload" as="script" href="https://970151336.github.io/app/static/js/MpKit-1.1.js" crossorigin="anonymous">
 <link rel="stylesheet" href="css/material-icons.css">
-<link rel="stylesheet" href="css/app.css?v=20261218h">
-<link rel="stylesheet" href="css/shell.css?v=20261218c">
+<link rel="stylesheet" href="css/app.css?v=20261220g">
+<link rel="stylesheet" href="css/shell.css?v=20261220d">
 </head>
 <body>
 <!-- 宿主闪屏：TabBar 挂载后淡出 -->
@@ -36,16 +46,109 @@
   <div class="tip">正在加载…</div>
 </div>
 
-<!-- 框架库：TabBar 外壳模板（内部自动加载导航模板 / 页面路由 / MpKit，全部走远程 CDN） -->
+<!-- 框架库：TabBar 外壳模板与本项目同站部署在 github.io，随源站实时更新，无需本地副本。
+     下方入口脚本已做加载失败/超时兜底，单个框架脚本异常不会让整个应用卡死。 -->
 <script src="https://970151336.github.io/app/static/js/MpTabTemplate.js"></script>
 <!-- HLS(m3u8) 解码库：本地副本，避免外网 CDN 不可达导致降级失败；mp3/aac 直连无需此库 -->
 <script src="static/js/hls.min.js?v=20261218"></script>
 <!-- 外壳控制器：迷你条 / 播放器 / 全局弹层 / Toast / 播放核心（播放器相关代码都在此文件） -->
-<script src="js/app.js?v=20261218i"></script>
+<script src="js/app.js?v=20261220d"></script>
+
+<!-- 静态资源缓存：脚本/样式/图片/图标按 URL 缓存，URL 没变直接读本地，
+     解决切 Tab 时 iframe 重复走网络加载脚本导致的转圈。直播流与实时数据不缓存。
+     尽早注册，使框架脚本首次加载即被缓存。仅在 http(s) 下生效，file:// 自动跳过。 -->
+<script>
+  (function () {
+    try {
+      if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+        navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(function (e) {
+          console.warn('[SW] 注册失败（不影响使用）', e);
+        });
+      }
+    } catch (e) {}
+  })();
+</script>
+
+<!-- 全局安全网：捕获未处理异常与 Promise 拒绝，避免单点错误中断其它逻辑；
+     仅记录不吞掉，便于排查，同时保证后续脚本继续执行。 -->
+<script>
+  (function () {
+    function safePrepend(text) {
+      var tip = document.querySelector('#ttkSplash .tip');
+      if (tip) tip.textContent = text;
+    }
+    window.addEventListener('error', function (e) {
+      // 资源加载失败（script/img/link）冒泡到 window 时 e.target 非 window
+      if (e && e.target && e.target !== window) {
+        var tag = (e.target.tagName || '').toLowerCase();
+        if (tag === 'script' || tag === 'link' || tag === 'img') {
+          console.warn('[资源加载失败]', tag, e.target.src || e.target.href || '');
+          return;
+        }
+      }
+      console.error('[未捕获异常]', e && e.message || e);
+    }, true);
+    window.addEventListener('unhandledrejection', function (e) {
+      console.error('[未处理的 Promise 拒绝]', e && e.reason || e);
+      if (e && e.preventDefault) e.preventDefault();
+    });
+    window.addEventListener('load', function () { safePrepend(document.querySelector('#ttkSplash .tip') ? '正在加载…' : ''); });
+  })();
+</script>
 
 <!-- 路由初始化（对齐参考站）：注册 Tab 与主题；待外壳挂载后执行 -->
 <script>
-  window.RadioShellReady.then(function () {
+  /* 闪屏看门狗独立于 RadioShellReady：即使外壳脚本整体加载失败，
+     也会在超时后给出明确提示，绝不无限期卡在"正在加载"。 */
+  (function () {
+    var start = Date.now();
+    /* 进入应用后、浏览器空闲时才让 SW 后台补缓存其余模板页。
+       绝不在首屏渲染/用户交互繁忙时抢带宽——这是「闲时才加载模板」的关键。
+       用 SW ready 拿 active worker，首次 controller 为 null 时也能可靠投递。 */
+    function pingPrefetch() {
+      try {
+        if (!navigator.serviceWorker) return;
+        navigator.serviceWorker.ready.then(function (reg) {
+          var sw = reg.active;
+          if (sw && sw.postMessage) sw.postMessage({ type: 'PREFETCH_TEMPLATES' });
+        }).catch(function () {});
+      } catch (e) {}
+    }
+    function whenIdle(fn) {
+      try {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 3000 });
+        else setTimeout(fn, 1500);   // 老 webview 无 requestIdleCallback 时延迟兜底
+      } catch (e) { setTimeout(fn, 1500); }
+    }
+    (function check() {
+      if (document.querySelector('#ttk-app .tab-item')) {
+        var s = document.getElementById('ttkSplash');
+        if (s && !s.classList.contains('gone')) s.classList.add('gone');
+        whenIdle(pingPrefetch);      // 应用已进入 → 排到闲时再补缓存模板
+        return;
+      }
+      if (Date.now() - start > 15000) {
+        var tip = document.querySelector('#ttkSplash .tip');
+        if (tip) tip.textContent = '部分组件加载失败，请检查网络后下拉刷新';
+        return;
+      }
+      setTimeout(check, 200);
+    })();
+  })();
+
+  var shellReady = window.RadioShellReady;
+  if (!shellReady || typeof shellReady.then !== 'function') {
+    // app.js 完全没加载：造一个立即 resolve 的 Promise，仍尝试用可能存在的 MpTabRouter 初始化
+    shellReady = Promise.resolve();
+  }
+  shellReady.then(function () {
+    if (typeof MpTabRouter === 'undefined' || typeof MpTabRouter.init !== 'function') {
+      console.error('[入口] MpTabRouter 未加载，无法初始化 Tab 外壳');
+      var tip = document.querySelector('#ttkSplash .tip');
+      if (tip) tip.textContent = '框架组件加载失败，请检查网络';
+      return;
+    }
+    try {
     MpTabRouter.init({
       APP_TITLE: '声波电台',
       TABS: [
@@ -72,26 +175,13 @@
       SPLASH: false,
       SCROLL_MEMORY: true
     });
-
-    /* 宿主闪屏：等 TabBar 真正挂载后再淡出 */
-    var start = Date.now();
-    function dismiss() {
-      var s = document.getElementById('ttkSplash');
-      if (!s || s.classList.contains('gone')) return;
-      setTimeout(function () {
-        s.classList.add('gone');
-        setTimeout(function () { try { s.remove(); } catch (e) {} }, 400);
-      }, Math.max(0, 600 - (Date.now() - start)));
+    } catch (err) {
+      console.error('[入口] Tab 外壳初始化异常：', err);
+      var tip = document.querySelector('#ttkSplash .tip');
+      if (tip) tip.textContent = '界面初始化异常，请下拉刷新重试';
     }
-    (function check() {
-      if (document.querySelector('#ttk-app .tab-item')) return dismiss();
-      if (Date.now() - start > 15000) {
-        var tip = document.querySelector('#ttkSplash .tip');
-        if (tip) tip.textContent = '组件加载失败，请检查网络';
-        return;
-      }
-      setTimeout(check, 120);
-    })();
+  }).catch(function (err) {
+    console.error('[入口] 外壳就绪 Promise 异常：', err);
   });
 </script>
 </body>

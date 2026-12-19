@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>我的</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261218h">
+<link rel="stylesheet" href="../css/app.css?v=20261220g">
 </head>
 <body>
 <div class="page-scroll">
@@ -36,11 +36,9 @@
 
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
-<script src="../js/remote-catalog.js?v=20261218c"></script>
-<script src="../js/data.js?v=20261218c"></script>
-<script src="../js/store.js?v=20261218e"></script>
-<script src="../js/common.js?v=20261218f"></script>
-<script src="../js/ad.js?v=20261218c"></script>
+<script src="../js/runtime.js?v=20261219g"></script>
+<script src="../js/common.js?v=20261220g"></script>
+<script src="../js/ad.js?v=20261220c"></script>
 <script>
 (function () {
   'use strict';
@@ -102,15 +100,43 @@
       RadioUI.toast(state.dark ? '深色模式已开启' : '浅色模式已开启');
     },
     clearCache: function () {
-      RadioUI.openConfirm('清除全部本地数据', '将清空收藏、收听历史、最近收听、搜索记录、评论、今日收听时长等全部本地数据，清除后不可恢复', function () {
-        if (typeof RadioUI.clearAllData === 'function') RadioUI.clearAllData();   // 外壳：清 localStorage + 重置外壳态 + 刷新各页
-        try { localStorage.clear(); } catch (e) {}                                  // 兜底：单独打开本页时也能清干净
-        // 本页内存态同步回默认值（sync 的 fallback 会沿用旧值，需显式重置）
-        state.favs = new Set(); state.hist = []; state.searchHist = []; state.comments = {};
-        state.minutes = 0; state.dark = true; state.quality = '标准 128k'; state.volume = 70;
-        render();                                                                   // 收藏 0 / 历史 0 / 今日收听 0 / 主题恢复深色
-        if (typeof RadioUI.toast === 'function') RadioUI.toast('已清空全部本地数据');
-      });
+      RadioUI.openConfirm(
+        '清除全部本地数据',
+        '将清空收藏、收听历史、最近收听、搜索记录、评论、今日收听时长等全部本地数据，清除后不可恢复',
+        function (alsoFiles) {
+          /* 默认（alsoFiles=false）：只清用户操作产生的数据；
+             勾选「同时清除应用必要文件」才额外清运行时缓存（脚本/图片/模板/电台目录）。 */
+          var handled = false;
+          try { handled = RadioUI.clearAllData(!!alsoFiles) === true; } catch (e) {}
+          if (!handled) {
+            /* 独立打开本页、没有外壳时的兜底：按同样口径清理 */
+            try {
+              if (alsoFiles) {
+                localStorage.clear();
+                if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+                  navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_CACHE' });
+                }
+              } else {
+                ['sw_favs', 'sw_hist', 'sw_sh', 'sw_comments', 'sw_min',
+                 'sw_dark', 'sw_quality', 'sw_volume', 'sw_notify'].forEach(function (k) {
+                  try { localStorage.removeItem(k); } catch (e) {}
+                });
+              }
+            } catch (e) {}
+          }
+          // 本页内存态同步回默认值（sync 的 fallback 会沿用旧值，需显式重置）
+          state.favs = new Set(); state.hist = []; state.searchHist = []; state.comments = {};
+          state.minutes = 0; state.dark = true; state.quality = '标准 128k'; state.volume = 70;
+          render();                                                                   // 收藏 0 / 历史 0 / 今日收听 0 / 主题恢复深色
+          if (typeof RadioUI.toast === 'function') {
+            RadioUI.toast(alsoFiles ? '已清空用户数据与应用缓存文件' : '已清空用户数据');
+          }
+        },
+        { check: {
+          title: '同时清除应用必要文件',
+          desc: '应用运行时产生的缓存文件（脚本、图片、页面模板、电台目录），非用户操作数据'
+        } }
+      );
     }
   };
 

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>首页</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261218h">
+<link rel="stylesheet" href="../css/app.css?v=20261220g">
 </head>
 <body>
 <div class="page-scroll">
@@ -36,11 +36,9 @@
 
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
-<script src="../js/remote-catalog.js?v=20261218c"></script>
-<script src="../js/data.js?v=20261218c"></script>
-<script src="../js/store.js?v=20261218e"></script>
-<script src="../js/common.js?v=20261218f"></script>
-<script src="../js/ad.js?v=20261218c"></script>
+<script src="../js/runtime.js?v=20261219g"></script>
+<script src="../js/common.js?v=20261220g"></script>
+<script src="../js/ad.js?v=20261220c"></script>
 <script>
 (function () {
   'use strict';
@@ -50,8 +48,11 @@
   var startX = 0, startY = 0, curDx = 0, dragging = false;
 
   /* 每次打开首页重新抽取 banner / 热门 / 推荐；refresh() 期间沿用当次结果不重抽，
-     避免正在听歌时列表自己跳动。最近收听读 state.hist（真实记录），不参与随机。 */
+     避免正在听歌时列表自己跳动。最近收听读 state.hist（真实记录），不参与随机。
+     注意：清缓存冷启动时首页先于远程数据加载，此时 pickAll 抽到的是空数组，
+     必须记住抽样时的数据量，等远程回填后 refresh 检测到变化重新抽取渲染。 */
   var pick = { banners: [], hot: [], rec: [] };
+  var pickStamp = -1;   // pickAll 时的 STATIONS 数量，用于识别"数据和 pick 不同步"
   var BANNER_ICON = { '新闻': 'public', '音乐': 'queue_music', '交通': 'directions_car', '财经': 'trending_up', '戏曲': 'music_note', '体育': 'sports_esports', '故事': 'menu_book', '生活': 'favorite', '综合': 'radio' };
 
   function shuffle(arr) {
@@ -107,6 +108,7 @@
     pick.banners = pickBanners();
     pick.hot = pickHot();
     pick.rec = pickRec();
+    pickStamp = D.STATIONS.length;
   }
 
   function renderBanner() {
@@ -117,7 +119,7 @@
         var hasLogo = !!b.logo;
         return '<div class="slide' + (hasLogo ? '' : ' nologo') + '" style="background:linear-gradient(120deg,' + b.c[0] + ',' + b.c[1] + ')" onclick="RadioUI.playStation(' + b.sid + ')">' +
           (hasLogo
-            ? '<img class="slide-bg" src="' + S.esc(S.logoUrl(b.logo)) + '" alt="" referrerpolicy="no-referrer" onerror="this.parentNode.classList.add(\'nologo\');this.remove()"><div class="slide-mask"></div>'
+            ? '<img class="slide-bg" data-src="' + S.esc(S.logoUrl(b.logo)) + '" alt="" referrerpolicy="no-referrer" onerror="var p=this.parentNode;if(p){p.classList.add(\'nologo\');if(this.parentNode)this.remove()}"><div class="slide-mask"></div>'
             : '') +
           '<span class="tag">' + b.tag + '</span><h2>' + b.title + '</h2><p>' + b.sub + '</p>' +
           '<span class="material-icons">' + b.icon + '</span></div>';
@@ -148,7 +150,7 @@
     var html = '';
     pick.rec.forEach(function (s) {
       var reason = (D.REASON_BY_CAT && D.REASON_BY_CAT[s.cat]) || '为你推荐';
-      var artInner = '<span class="ra-fb">' + s.letter + '</span>' + (s.logo ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.remove()">' : '');
+      var artInner = '<span class="ra-fb">' + s.letter + '</span>' + (s.logo ? '<img data-src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.remove()">' : '');
       html += '<div class="rec-card press" onclick="RadioUI.playStation(' + s.id + ')">' +
         '<div class="rec-art" style="background:' + S.grad(s.color) + '"><span class="live"><span class="live-dot"></span>LIVE</span>' +
         '<span class="rec-go material-icons" onclick="event.stopPropagation();RadioPage.openDetail(' + s.id + ')" aria-label="查看详情">chevron_right</span>' + artInner + '</div>' +
@@ -229,8 +231,18 @@
   window.RadioPage = {
     openDetail: function (id) { RadioUI.goDetail(id); },
     toggleFav: function (id) { RadioUI.toggleFav(id); S.sync(); renderHot(); renderRecent(); },
-    /* 外壳在播放状态变化/收藏变化时高频调用 refresh：沿用本次抽取结果，不重抽、不重置轮播 */
-    refresh: function () { renderHot(); renderRec(); renderRecent(); }
+    /* 外壳在播放状态变化/收藏变化时高频调用 refresh：沿用本次抽取结果，不重抽、不重置轮播。
+       但若数据量变了（清缓存冷启动时先抽到空数据，远程回来后才填充），
+       必须重新抽样 + 全量渲染，否则首页会一直停在占位。 */
+    refresh: function () {
+      if (D.STATIONS.length !== pickStamp) {
+        pickAll();
+        renderAll();
+        restartSlide();
+        return;
+      }
+      renderHot(); renderRec(); renderRecent();
+    }
   };
 
   RadioUI.bindLifeCycle({

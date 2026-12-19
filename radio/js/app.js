@@ -8,14 +8,87 @@
 (function (w) {
   'use strict';
 
-  /* 外壳自身依赖：数据层 / 状态层，按序动态注入（入口只引框架库与本控制器） */
-  var DEPS = ['js/remote-catalog.js?v=20261218', 'js/data.js?v=20261218', 'js/store.js?v=20261218e'];
-  function loadScript(src) {
-    return new Promise(function (resolve, reject) {
+  /* 外壳自身依赖：数据层 / 状态层，按序动态注入（入口只引框架库与本控制器）
+   * 加固：单个依赖加载失败/超时都不再让整条链 reject 进而使 RadioUI 缺失。
+   * 每个依赖失败时调用对应兜底，保证后续依赖与 defineApp() 一定执行。 */
+  var DEPS = [
+    { src: 'js/remote-catalog.js?v=20261219d', fallback: fallbackCatalog },
+    { src: 'js/data.js?v=20261219c', fallback: fallbackData },
+    { src: 'js/store.js?v=20261218e', fallback: fallbackStore }
+  ];
+
+  /* 依赖失败时的最小兜底：造出结构完整、可运行的最小数据/状态层，
+     保证外壳与业务页的函数调用不会因 undefined 抛错而中断。 */
+  function fallbackCatalog() {
+    if (w.RADIO_CATALOG && w.RADIO_CATALOG.STATIONS && w.RADIO_CATALOG.STATIONS.length) return;
+    // remote-catalog.js 整体加载失败时，读上次远程成功写入的本地缓存；
+    // 本地也没有就用空目录，不用静态数据文件兜底。
+    try {
+      var raw = localStorage.getItem('sw_catalog_cache');
+      if (raw) {
+        var obj = JSON.parse(raw), c = obj && obj.catalog;
+        if (c && c.STATIONS && c.STATIONS.length) {
+          w.RADIO_CATALOG = c;
+          w.RADIO_CATALOG_SOURCE = 'cache';
+          return;
+        }
+      }
+    } catch (e) {}
+    w.RADIO_CATALOG = {
+      CATS: ['全部'], AREAS: ['全部'], STATIONS: [], BANNERS: [], LISTENERS: [], SOURCE: 'empty'
+    };
+  }
+  function fallbackData() {
+    fallbackCatalog();
+    if (w.RADIO_DATA) return;
+    var C = w.RADIO_CATALOG;
+    w.RADIO_DATA = {
+      CATS: C.CATS, AREAS: C.AREAS, STATIONS: C.STATIONS, BANNERS: C.BANNERS, LISTENERS: C.LISTENERS,
+      HOT_WORDS: [], QUALITIES: [{ k: '标准 128k', d: '推荐' }], TIMER_OPTS: [15, 30, 45, 60, 90, 0],
+      COMMENT_POOL: [], REASON_BY_CAT: {}, LAND_PATHS: [],
+      byId: function (id) { return C.STATIONS.find(function (s) { return s.id === id; }) || null; }
+    };
+  }
+  function fallbackStore() {
+    fallbackData();
+    if (w.RadioStore) return;
+    var st = {
+      current: null, playing: false, loading: false, error: false, sec: 0,
+      favs: new Set(), hist: [], searchHist: [], comments: {}, minutes: 0, dark: true,
+      quality: '标准 128k', volume: 70, timerMin: 0, timerLeft: 0
+    };
+    function noop() {}
+    w.RadioStore = {
+      state: st, KEYS: {}, save: noop, sync: function () { return st; },
+      addMinute: function () { return ++st.minutes; }, todayStr: function () { return ''; },
+      pushSearch: noop, clearSearchHist: noop,
+      esc: function (s) { return String(s == null ? '' : s); }, param: function () { return null; },
+      fmtVotes: function (n) { return String(n); }, fmt: function (s) { return '00:00'; },
+      onlineOf: function () { return 0; }, grad: function (c) { return 'linear-gradient(135deg,' + c + ',' + c + '99)'; },
+      logoUrl: function (u) { return u || ''; }, nowLabel: function () { return '刚刚'; },
+      toggleFav: function () { return false; }, hasFav: function () { return false; }, pushHistory: noop
+    };
+  }
+
+  /* 带超时的脚本加载：失败/超时不 reject，resolve 时携带 ok 标记，由调用方决定是否兜底 */
+  function loadScript(src, timeout) {
+    return new Promise(function (resolve) {
       var s = document.createElement('script');
+      var done = false, timer = null;
+      function finish(ok) {
+        if (done) return;
+        done = true;
+        if (timer) clearTimeout(timer);
+        s.onload = s.onerror = null;
+        resolve(ok);
+      }
       s.src = src; s.async = false;
-      s.onload = resolve;
-      s.onerror = function () { reject(new Error('脚本加载失败：' + src)); };
+      s.onload = function () { finish(true); };
+      s.onerror = function () { finish(false); };
+      timer = setTimeout(function () {
+        try { s.parentNode && s.parentNode.removeChild(s); } catch (e) {}
+        finish(false);
+      }, timeout || 8000);
       document.head.appendChild(s);
     });
   }
@@ -266,6 +339,12 @@
         '<span class="material-icons sheet-close" onclick="RadioUI.closeSheets()">close</span><div id="lsSheetBody"></div></div>' +
       '<div class="sheet" id="sheetConfirm"><div class="grab"></div>' +
         '<h3 id="confirmTitle">确认操作</h3><div class="sub" id="confirmDesc"></div>' +
+        /* 可选附加项（默认不显示、默认不勾选）：仅当调用方传 opt.check 时出现。
+           勾上才连同「应用运行时产生的缓存文件」一起清，默认只清用户操作数据。 */
+        '<div class="cf-opt" id="confirmOpt" onclick="RadioUI.toggleConfirmOpt()">' +
+          '<div class="cf-opt-t"><b id="confirmOptTitle"></b><span id="confirmOptDesc"></span></div>' +
+          '<span class="cf-chk" id="confirmChk" role="checkbox" aria-checked="false"><span class="material-icons">check</span></span>' +
+        '</div>' +
         '<div class="confirm-btns"><button class="btn-ghost press" onclick="RadioUI.closeSheets()">取消</button>' +
         '<button class="btn-danger press" id="confirmOk" onclick="RadioUI.runConfirmOk()">确认</button></div></div>' +
       '<div class="toast" id="toast"></div>';
@@ -342,7 +421,7 @@
       pLogo.style.background = S.grad(s.color);
       pLogo.dataset.fallback = s.letter;
       pLogo.innerHTML = s.logo
-        ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+        ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="var p=this.parentNode;if(p&&p.dataset.fallback)p.textContent=p.dataset.fallback">'
         : S.esc(s.letter);
       $('pName').textContent = s.name;
       $('pSub').textContent = s.freq + ' · ' + s.area + ' · ' + s.host;
@@ -351,7 +430,7 @@
       miniLogo.style.background = S.grad(s.color);
       miniLogo.dataset.fallback = s.letter;
       miniLogo.innerHTML = s.logo
-        ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="this.parentNode.textContent=this.parentNode.dataset.fallback">'
+        ? '<img src="' + S.esc(S.logoUrl(s.logo)) + '" alt="" onerror="var p=this.parentNode;if(p&&p.dataset.fallback)p.textContent=p.dataset.fallback">'
         : S.esc(s.letter);
       $('miniName').textContent = s.name;
       $('shareSub').textContent = '分享「' + s.name + ' ' + s.freq + '」给朋友';
@@ -610,23 +689,81 @@
       openSheet('sheetListener');
     }
 
-    /* 确认弹层 */
+    /* 确认弹层
+     * opt.check = { title, desc }：在说明文字下方追加一行带勾选框的可选项（默认不勾选）。
+     * 未传 check 的普通确认（如清空收听历史）不显示该行，行为与之前一致。
+     * onOk(checked) 会收到勾选状态：false = 仅默认范围，true = 用户额外勾选了附加项。 */
     var confirmOk = null;
-    function openConfirm(title, desc, onOk) {
+    function openConfirm(title, desc, onOk, opt) {
       $('confirmTitle').textContent = title;
       $('confirmDesc').textContent = desc;
       confirmOk = onOk;
+      var box = $('confirmOpt'), chk = $('confirmChk'), d = $('confirmDesc');
+      if (opt && opt.check) {
+        $('confirmOptTitle').textContent = opt.check.title || '';
+        $('confirmOptDesc').textContent = opt.check.desc || '';
+        chk.classList.remove('on'); chk.setAttribute('aria-checked', 'false');
+        box.classList.add('show');
+        if (d) d.classList.add('has-opt');
+      } else {
+        box.classList.remove('show');
+        chk.classList.remove('on'); chk.setAttribute('aria-checked', 'false');
+        if (d) d.classList.remove('has-opt');
+      }
       openSheet('sheetConfirm');
     }
-    function runConfirmOk() { closeSheets(); if (typeof confirmOk === 'function') confirmOk(); }
+    function toggleConfirmOpt() {
+      var chk = $('confirmChk');
+      if (!chk) return;
+      var on = chk.classList.toggle('on');
+      chk.setAttribute('aria-checked', on ? 'true' : 'false');
+    }
+    function runConfirmOk() {
+      var chk = $('confirmChk');
+      var checked = !!(chk && chk.classList.contains('on'));
+      closeSheets();
+      if (typeof confirmOk === 'function') confirmOk(checked);
+    }
 
-    /* ---------------- 清空全部本地数据 ----------------
-     * 「我的 → 清除缓存」：把 App 存在本地的数据全部抹掉，不只是缓存：
-     * 收藏 / 收听历史 / 最近收听 / 搜索记录 / 评论 / 今日收听分钟 / 主题 / 音质 / 音量 / 开播提醒。
-     * 外壳与各页面各持一份 state 副本，所以这里先清 localStorage，再把外壳内存态重置为默认，
-     * 最后 refreshPages() 让所有 iframe 重新 sync 并重绘。 */
-    function clearAllData() {
-      try { localStorage.clear(); } catch (e) {}
+    /* ---------------- 清空本地数据 ----------------
+     * 「我的 → 清除缓存」：分两档清理，由确认弹框里的勾选框决定范围。
+     *  1) 默认（includeFiles=false）：只清「用户操作产生的数据」——
+     *     收藏 / 收听历史 / 最近收听 / 搜索记录 / 评论 / 今日收听时长 / 主题 / 音质 / 音量 / 开播提醒。
+     *     保留应用运行时缓存（localStorage 的 sw_catalog_cache 电台目录缓存），下次启动仍可秒开。
+     *  2) 勾选「同时清除应用必要文件」（includeFiles=true）：在上述基础上再清掉
+     *     全部 localStorage 运行时文件 + Service Worker 缓存的脚本/样式/图片/页面模板，
+     *     相当于彻底回到首次安装状态（下次打开需重新联网拉取）。
+     * 外壳与各页面各持一份 state 副本，所以这里先清存储，再把外壳内存态重置为默认，
+     * 最后 refreshPages() 让所有 iframe 重新 sync 并重绘。返回值 true 供 iframe 判断是否已处理。 */
+    var USER_KEYS = [
+      'sw_favs', 'sw_hist', 'sw_sh', 'sw_comments', 'sw_min',
+      'sw_dark', 'sw_quality', 'sw_volume', 'sw_notify'
+    ];
+    function clearAllData(includeFiles) {
+      try {
+        if (includeFiles) {
+          localStorage.clear();                 // 用户数据 + 应用运行时文件（sw_catalog_cache 等）全清
+        } else {
+          var i;
+          for (i = 0; i < USER_KEYS.length; i++) localStorage.removeItem(USER_KEYS[i]);
+          /* 兜底：RadioStore.KEYS 里登记的用户数据键也一并删除（不含运行时缓存键） */
+          try {
+            if (w.RadioStore && w.RadioStore.KEYS) {
+              for (var k in w.RadioStore.KEYS) {
+                if (Object.prototype.hasOwnProperty.call(w.RadioStore.KEYS, k)) localStorage.removeItem(w.RadioStore.KEYS[k]);
+              }
+            }
+          } catch (e) {}
+        }
+      } catch (e) {}
+      /* 仅当勾选清除应用必要文件时，才清 Service Worker 缓存的脚本/图片/模板资源 */
+      if (includeFiles) {
+        try {
+          if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
+            navigator.serviceWorker.controller.postMessage({ type: 'CLEAR_CACHE' });
+          }
+        } catch (e) {}
+      }
       state.favs = new Set();
       state.hist = [];
       state.searchHist = [];
@@ -642,23 +779,39 @@
       applyThemeAll();
       syncFavUI(); syncMuteUI(); updateTimerUI(); updatePlayUI();
       refreshPages();
+      return true;
     }
 
-    /* ---------------- 通知各业务页刷新 ---------------- */
+    /* ---------------- 通知各业务页刷新 ----------------
+     * 错误隔离：每个页面的回调与每层 iframe 递归各自 try/catch，
+     * 单个页面脚本异常不会阻断其它页面刷新，也不会中断遍历。 */
     function forEachPageWin(cb) {
       function walk(win) {
         if (!win) return;
         try {
-          if (win.RadioPage && typeof win.RadioPage.refresh === 'function') cb(win);
+          if (win.RadioPage && typeof win.RadioPage.refresh === 'function') {
+            try { cb(win); } catch (e) { console.warn('[app] 页面刷新异常（已隔离）', e); }
+          }
           var ifs = win.document ? win.document.querySelectorAll('iframe') : [];
-          ifs.forEach(function (f) { walk(f.contentWindow); });
+          for (var i = 0; i < ifs.length; i++) {
+            try { walk(ifs[i].contentWindow); } catch (e) {}
+          }
         } catch (e) {}
       }
       var app = $('ttk-app');
       if (!app) return;
-      app.querySelectorAll('iframe').forEach(function (f) { walk(f.contentWindow); });
+      var roots = app.querySelectorAll('iframe');
+      for (var i = 0; i < roots.length; i++) {
+        try { walk(roots[i].contentWindow); } catch (e) {}
+      }
     }
-    function refreshPages() { forEachPageWin(function (win) { win.RadioPage.refresh(); }); }
+    function refreshPages() {
+      forEachPageWin(function (win) {
+        try { win.RadioPage.refresh(); } catch (e) {}
+        /* 数据回来后各页尝试揭开加载蒙版 */
+        try { if (win.RadioUI && typeof win.RadioUI.revealMask === 'function') win.RadioUI.revealMask(); } catch (e) {}
+      });
+    }
 
     /* ---------------- Tab 切换桥接 ---------------- */
     function switchTab(index) {
@@ -680,7 +833,7 @@
       doShare: doShare,
       openCommentSheet: openCommentSheet, submitComment: submitComment,
       openListenerSheet: openListenerSheet,
-      openConfirm: openConfirm, runConfirmOk: runConfirmOk,
+      openConfirm: openConfirm, runConfirmOk: runConfirmOk, toggleConfirmOpt: toggleConfirmOpt,
       getPlayerState: getPlayerState, applyThemeAll: applyThemeAll,
       clearAllData: clearAllData,
       refreshPages: refreshPages
@@ -698,8 +851,42 @@
   }
 
   /* 按序注入外壳依赖，随后定义控制器；入口不再罗列这些脚本。
-     暴露就绪 Promise：入口待外壳挂载完成后再做路由初始化。 */
+     每个依赖失败都就地兜底并继续；defineApp 即使抛错也保证 RadioUI 存在。
+     RadioShellReady 永远会 resolve，避免入口的路由初始化与闪屏淡出被卡住。 */
+  function installEmergencyUI() {
+    if (w.RadioUI && typeof w.RadioUI.playStation === 'function') return;
+    var noop = function () {};
+    w.RadioUI = {
+      toast: function (m) { console.log('[toast]', m); }, playStation: noop, retryPlay: noop,
+      togglePlay: noop, nextStation: noop, prevStation: noop, openPlayer: noop, closePlayer: noop,
+      setVolume: noop, toggleMute: noop, toggleFav: noop, switchTab: noop, openSheet: noop,
+      closeSheets: noop, renderTimerOpts: noop, setTimer: noop, renderQualityOpts: noop,
+      setQuality: noop, doShare: noop, openCommentSheet: noop, submitComment: noop,
+      openListenerSheet: noop, openConfirm: noop, runConfirmOk: noop, toggleConfirmOpt: noop,
+      getPlayerState: function () { return { current: null, playing: false, loading: false, error: false }; },
+      applyThemeAll: noop, clearAllData: noop, refreshPages: noop
+    };
+    console.warn('[app] 已启用应急 RadioUI：核心功能受限，但页面不会卡死');
+  }
+
   var chain = Promise.resolve();
-  DEPS.forEach(function (src) { chain = chain.then(function () { return loadScript(src); }); });
-  w.RadioShellReady = chain.then(defineApp).catch(function (err) { console.error('[app]', err); });
+  DEPS.forEach(function (dep) {
+    chain = chain.then(function () {
+      return loadScript(dep.src, 8000).then(function (ok) {
+        if (!ok) { console.warn('[app] 依赖加载失败，启用兜底：' + dep.src); dep.fallback(); }
+      });
+    });
+  });
+  w.RadioShellReady = chain
+    .catch(function (err) { console.error('[app] 依赖链异常（已继续）', err); })
+    .then(function () {
+      try { defineApp(); }
+      catch (err) {
+        console.error('[app] 外壳初始化异常，启用应急 UI：', err);
+        fallbackStore();
+        installEmergencyUI();
+      }
+      installEmergencyUI();   // 兜底：若 defineApp 未定义 RadioUI 则补上
+      return true;
+    });
 })(window);

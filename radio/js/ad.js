@@ -217,6 +217,7 @@
   }
 
   w.RadioAd = { loadAd: loadAd, fullAd: fullAd, init: init };
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-  else init();
+  /* 广告不再随脚本加载自动拉取。由 common.js 的生命周期在页面真正 onShow 时
+     调用 RadioAd.init()：预取/缓存/后台 Tab 阶段都不拉广告，避免无效曝光。
+     init 内部用 loaded(WeakSet) 保证同一广告位只拉一次，切走再切回不重复。 */
 })(window);
