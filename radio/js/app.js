@@ -97,6 +97,21 @@
     var D = w.RADIO_DATA, S = w.RadioStore, state = S.state;
     var $ = function (id) { return document.getElementById(id); };
 
+    /* 流媒体地址改写：HTTPS 页面不能内嵌明文 http 流（混合内容拦截）。
+       配了 PROXY_BASE 时，仅把 http 流改写到 HTTPS 反代；https 流保持直连；
+       PROXY_BASE 留空则原样直连。代理地址只取全局配置 RADIO_CONFIG.PROXY_BASE 一处。 */
+    function proxyUrl(u) {
+      if (!u) return u;
+      var base = (w.RADIO_CONFIG && w.RADIO_CONFIG.PROXY_BASE) || '';
+      if (!base) return u;
+      if (/^https:\/\//i.test(u)) return u;          // https 直连，不走代理
+      if (!/^http:\/\//i.test(u)) return u;          // 非 http(s)（相对地址等）原样返回
+      try {
+        var sep = base.indexOf('?') >= 0 ? '&' : '?';
+        return base + sep + 'u=' + encodeURIComponent(u);
+      } catch (e) { return u; }
+    }
+
     /* ---------------- 真实音频播放 ----------------
      * mp3/aac：<audio> 直连。
      * m3u8(HLS)：优先用「原生 HLS」——系统解码器直接读流，不经 XHR，
@@ -188,7 +203,7 @@
     function playNative(s, seq) {
       streamKind = 'native';
       clearNativeTimer();
-      audio.src = s.url;
+      audio.src = proxyUrl(s.url);
       audio.muted = false; syncMuteUI();  // 优先有声起播，被自动播放策略拦截时由 playAudio 回退静音
       playAudio();
       // canPlayType 为 "maybe" 但实际不支持时，会静默失败（readyState 0 / MEDIA_ERR_SRC_NOT_SUPPORTED）。
@@ -213,7 +228,7 @@
       streamKind = 'hls';
       hls = new w.Hls();
       hls.attachMedia(audio);
-      hls.loadSource(s.url);
+      hls.loadSource(proxyUrl(s.url));
       hls.on(w.Hls.Events.MANIFEST_PARSED, function () {
         if (seq !== loadSeq) return;
         audio.muted = false; syncMuteUI();
@@ -269,7 +284,7 @@
         else playHls(s, seq);
       } else {
         streamKind = 'direct';
-        audio.src = s.url;
+        audio.src = proxyUrl(s.url);
         audio.muted = false; syncMuteUI();
         playAudio();
       }

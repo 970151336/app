@@ -55,7 +55,7 @@
 <!-- HLS(m3u8) 解码库：本地副本，避免外网 CDN 不可达导致降级失败；mp3/aac 直连无需此库 -->
 <script src="static/js/hls.min.js?v=20261218"></script>
 <!-- 外壳控制器：迷你条 / 播放器 / 全局弹层 / Toast / 播放核心（播放器相关代码都在此文件） -->
-<script src="js/app.js?v=20261220d"></script>
+<script src="js/app.js?v=20261220e"></script>
 
 <!-- 静态资源缓存：脚本/样式/图片/图标按 URL 缓存，URL 没变直接读本地，
      解决切 Tab 时 iframe 重复走网络加载脚本导致的转圈。直播流与实时数据不缓存。
@@ -109,6 +109,12 @@
   window.RADIO_CONFIG.WATCHDOG_POLL_MS  = 200;  // 看门狗轮询间隔
   window.RADIO_CONFIG.IDLE_TIMEOUT_MS   = 3000;  // requestIdleCallback 等待上限
   window.RADIO_CONFIG.IDLE_FALLBACK_MS  = 1500;  // 老 webview 无空闲回调时的兜底延迟
+
+  /* 流媒体 HTTPS 反代：线上页面是 HTTPS，目录里的明文 http 流会被 WebKit 当作混合内容拦截
+     （自动升级 https 失败即丢弃）。部署 Cloudflare Worker 后，把其 https 地址填到这里，
+     前端会只把 http 流改写到代理，https 流保持直连；留空 = 全部直连（http 流在 PWA 内不可播）。
+     示例：window.RADIO_CONFIG.PROXY_BASE = 'https://radio-proxy.xxx.workers.dev'; */
+  window.RADIO_CONFIG.PROXY_BASE        = '';
 
   /* 闪屏看门狗独立于 RadioShellReady：即使外壳脚本整体加载失败，
      也会在超时后给出明确提示，绝不无限期卡在"正在加载"。 */

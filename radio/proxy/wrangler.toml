@@ -1,0 +1,8 @@
+# Cloudflare Worker 配置：电台流 HTTPS 反代
+# 部署后把输出的 https 地址填回 radio/index.html 的 RADIO_CONFIG.PROXY_BASE
+name = "radio-proxy"
+main = "worker.js"
+compatibility_date = "2026-12-19"
+
+# 绑定 workers.dev 免费子域名（默认开启；如需自定义域名在此加 routes）
+workers_dev = true
