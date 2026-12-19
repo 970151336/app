@@ -124,10 +124,14 @@
         else setTimeout(fn, 1500);   // 老 webview 无 requestIdleCallback 时延迟兜底
       } catch (e) { setTimeout(fn, 1500); }
     }
+    var MIN_SPLASH_MS = 1500;   // 闪屏最少停留 1.5 秒，避免弱网快启动时一闪而过
     (function check() {
       if (document.querySelector('#ttk-app .tab-item')) {
         var s = document.getElementById('ttkSplash');
-        if (s && !s.classList.contains('gone')) s.classList.add('gone');
+        var remain = MIN_SPLASH_MS - (Date.now() - start);
+        function dismiss() { if (s && !s.classList.contains('gone')) s.classList.add('gone'); }
+        // 就绪早于 1.5s：补足剩余时长再淡出；就绪晚于 1.5s：立即淡出，不再拖延。
+        if (remain > 0) setTimeout(dismiss, remain); else dismiss();
         whenIdle(pingPrefetch);      // 应用已进入 → 排到闲时再补缓存模板
         return;
       }
