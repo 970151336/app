@@ -66,6 +66,7 @@
   }
 
   function render() {
+    MpSetNavTitle('');
     S.sync();
     $('statFav').textContent = state.favs.size;
     $('statHis').textContent = state.hist.length;
