@@ -218,7 +218,7 @@
       '<div class="info"><b>' + s.name + (isCur ? '<span class="badge-live">播放中</span>' : '') + '</b>' +
         '<p class="sub-row"><span class="sub-txt">' + sub.join(' · ') + '</span>' +
         '<span class="votes"><span class="material-icons">local_fire_department</span>' + S.fmtVotes(s.votes) + '</span></p></div>' +
-      '<div class="eq live' + (isCur ? ' playing' : '') + '"><i></i><i></i><i></i></div>' +
+      '<div class="eq' + (isCur ? ' playing' : '') + '"><i></i><i></i><i></i></div>' +
       favBtn +
       '<span class="material-icons row-go" onclick="event.stopPropagation();RadioPage.openDetail(' + s.id + ')" aria-label="查看详情">chevron_right</span>' +
       '</div>';
@@ -228,6 +228,64 @@
     node.innerHTML = arr.length
       ? arr.map(function (s) { return stationRow(s, delMode); }).join('')
       : '<div class="empty"><span class="material-icons">radio</span><div class="t">暂无电台</div><div class="d">换个筛选条件看看吧</div></div>';
+  }
+
+  /* ---------- 分批列表：避免一次性挂载上千行 DOM ----------
+   * 电台库有 1000+ 台，若一次 innerHTML 全量注入，隐藏 Tab 阶段也会构建整套 DOM 与
+   * 动画节点，主线程/布局/滚动都卡。这里每批只挂 chunkSize 行，临近列表底部再追加下一批；
+   * 新增行的台标由 MutationObserver 懒加载接管。
+   *   var ctrl = RadioUI.chunkedList('libList', arr);
+   *   ctrl.reset(newArr);   // 筛选/排序/收藏变更时换数据集
+   */
+  function chunkedList(el, arr, delMode, chunkSize) {
+    var node = typeof el === 'string' ? document.getElementById(el) : el;
+    chunkSize = chunkSize || 30;
+    var data = [], next = 0, attached = false;
+
+    function scrollRoot() {
+      return document.querySelector('.page-scroll') || document.scrollingElement || document.body;
+    }
+    function onScroll() {
+      var r = scrollRoot(); if (!r) return;
+      if (r.scrollTop + r.clientHeight >= r.scrollHeight - 260) append();
+    }
+    function attach() {
+      if (attached) return;
+      var r = scrollRoot(); if (!r) return;
+      attached = true;
+      r.addEventListener('scroll', onScroll, { passive: true });
+    }
+    function detach() {
+      if (!attached) return;
+      var r = scrollRoot(); if (r) r.removeEventListener('scroll', onScroll);
+      attached = false;
+    }
+    function append() {
+      if (next >= data.length) { detach(); return; }
+      var slice = data.slice(next, next + chunkSize);
+      next += slice.length;
+      var frag = document.createDocumentFragment();
+      slice.forEach(function (s) {
+        var tpl = document.createElement('div');
+        tpl.innerHTML = stationRow(s, delMode);
+        while (tpl.firstChild) frag.appendChild(tpl.firstChild);
+      });
+      node.appendChild(frag);
+      if (next < data.length) attach(); else detach();
+    }
+    function reset(newArr) {
+      data = newArr || [];
+      next = 0;
+      if (!data.length) {
+        detach();
+        node.innerHTML = '<div class="empty"><span class="material-icons">radio</span><div class="t">暂无电台</div><div class="d">换个筛选条件看看吧</div></div>';
+        return;
+      }
+      node.innerHTML = '';
+      append();
+    }
+    reset(arr);
+    return { reset: reset, destroy: detach };
   }
 
   /* ---------- 问候语 ---------- */
@@ -312,7 +370,7 @@
   var kit = {
     host: host, callHost: callHost, toast: toast, applyTheme: applyTheme,
     goDetail: goDetail, goSearch: goSearch, goHistory: goHistory, switchTab: switchTab,
-    playerState: playerState, stationRow: stationRow, renderList: renderList, greeting: greeting,
+    playerState: playerState, stationRow: stationRow, renderList: renderList, chunkedList: chunkedList, greeting: greeting,
     bindLifeCycle: bindLifeCycle, revealMask: revealMask, refreshPages: localRefreshPages
   };
 

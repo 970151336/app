@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>搜索</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261220g">
+<link rel="stylesheet" href="../css/app.css?v=20261220h">
 </head>
 <body>
 <div class="page-scroll sub">
@@ -28,7 +28,7 @@
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
 <script src="../js/runtime.js?v=20261219g"></script>
-<script src="../js/common.js?v=20261220g"></script>
+<script src="../js/common.js?v=20261220h"></script>
 <script src="../js/ad.js?v=20261220c"></script>
 <script>
 (function () {
@@ -68,9 +68,12 @@
     var hits = D.STATIONS.filter(function (s) {
       return (s.name + s.freq + s.cat + s.area + s.host + s.lang + s.desc).toLowerCase().indexOf(kw) >= 0;
     });
-    if (hits.length) {
-      res.innerHTML = '<div style="font-size:12px;color:var(--faint);margin-bottom:10px">找到 ' + hits.length + ' 个相关电台</div>' +
-        hits.map(function (s) { return RadioUI.stationRow(s); }).join('');
+    var total = hits.length;
+    var shown = hits.slice(0, 80);   // 宽关键词可能命中上千条，截断避免一次性挂载过多行
+    if (shown.length) {
+      var more = total > shown.length ? '（仅显示前 ' + shown.length + ' 条）' : '';
+      res.innerHTML = '<div style="font-size:12px;color:var(--faint);margin-bottom:10px">找到 ' + total + ' 个相关电台' + more + '</div>' +
+        shown.map(function (s) { return RadioUI.stationRow(s); }).join('');
     } else {
       res.innerHTML = '<div class="empty"><span class="material-icons">search_off</span><div class="t">未找到「' + S.esc(q) + '」相关电台</div><div class="d">试试频率、分类或换个关键词</div><button onclick="SearchPage.clearInput()">重新搜索</button></div>';
     }

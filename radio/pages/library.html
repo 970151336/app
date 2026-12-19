@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>电台库</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261220g">
+<link rel="stylesheet" href="../css/app.css?v=20261220h">
 </head>
 <body>
 <div class="page-scroll">
@@ -30,7 +30,7 @@
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
 <script src="../js/runtime.js?v=20261219g"></script>
-<script src="../js/common.js?v=20261220g"></script>
+<script src="../js/common.js?v=20261220h"></script>
 <script src="../js/ad.js?v=20261220c"></script>
 <script>
 (function () {
@@ -80,8 +80,12 @@
     if (row) row.scrollLeft = left;
   }
 
-  /* centerWhich: 'cat' | 'area' | 'both'；不传则保持原滚动位置（refresh 高频调用时不跳动） */
-  function render(centerWhich) {
+  /* 分批列表控制器：null = 列表尚未挂载。隐藏 Tab 的 onLoad 不构建列表，
+     等用户首次真正切到电台库（onShow）才挂载，避免启动期一次性渲染上千行。 */
+  var libCtrl = null;
+
+  /* 只重建筛选条与计数（轻量），返回当前过滤结果；不触碰电台列表 DOM */
+  function renderChips(centerWhich) {
     S.sync();
     consumePending();
     var catLeft = $('catChips').scrollLeft, areaLeft = $('areaChips').scrollLeft;
@@ -104,7 +108,19 @@
     $('sortLabel').textContent = state.sortHot ? '按热度' : '按频率';
     var arr = filtered();
     $('libCount').textContent = (state.cat === '全部' ? '全部' : state.cat) + ' · ' + (state.area === '全部' ? '全部地区' : state.area) + '（' + arr.length + '）';
-    RadioUI.renderList('libList', arr);
+    return arr;
+  }
+
+  function mountOrReset(arr) {
+    if (!libCtrl) libCtrl = RadioUI.chunkedList('libList', arr);
+    else libCtrl.reset(arr);
+  }
+
+  /* centerWhich: 'cat' | 'area' | 'both'；不传则保持原滚动位置。
+     keepList=true 时只刷新筛选条/计数，不重建列表（首次 onLoad 隐藏阶段用）。 */
+  function render(centerWhich, keepList) {
+    var arr = renderChips(centerWhich);
+    if (!keepList) mountOrReset(arr);
   }
 
   window.LibraryPage = {
@@ -120,9 +136,10 @@
   };
 
   RadioUI.bindLifeCycle({
-    onLoad: function () { render('both'); },
+    onLoad: function () { render('both', true); },
     onShow: function () {
-      render('both');
+      if (!libCtrl) mountOrReset(filtered());   // 首次进入电台库才挂载列表（分批）
+      renderChips('both');
       if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
     },
     onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }
