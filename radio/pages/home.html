@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>首页</title>
 <link rel="stylesheet" href="../css/material-icons.css?v=20261218">
-<link rel="stylesheet" href="../css/app.css?v=20261220i">
+<link rel="stylesheet" href="../css/app.css?v=20261220j">
 </head>
 <body>
 <div class="page-scroll">
@@ -14,24 +14,32 @@
     <div class="icon-btn press" onclick="RadioUI.goSearch()"><span class="material-icons">search</span></div>
   </div>
   <div class="search-pill press" onclick="RadioUI.goSearch()"><span class="material-icons">search</span>搜索电台 / 节目 / 主播</div>
-  <div class="banner" id="banner"></div>
 
-  <div class="sec-head"><h3>热门分类</h3><span class="more" onclick="RadioUI.switchTab(1)">全部分类<span class="material-icons">chevron_right</span></span></div>
-  <div class="chip-row" id="homeCats"></div>
+  <!-- 以下区块都依赖远程目录；目录未回填前整体隐藏，不露出空占位骨架 -->
+  <div class="home-sec" data-sec="banner"><div class="banner" id="banner"></div></div>
 
-  <div class="sec-head"><h3>热门电台</h3><span class="more" onclick="RadioUI.switchTab(1)">查看更多<span class="material-icons">chevron_right</span></span></div>
-  <div id="hotList"></div>
-
-  <!-- 广告位：原生桥接失败时降级 mock 横幅 -->
-  <div class="ad-slot" id="homeAd" data-intercept="true">
-    <div style="width: 101%; height: 100%; display:flex; align-items:center; justify-content:center;">Ad loading...</div>
+  <div class="home-sec" data-sec="cats">
+    <div class="sec-head"><h3>热门分类</h3><span class="more" onclick="RadioUI.switchTab(1)">全部分类<span class="material-icons">chevron_right</span></span></div>
+    <div class="chip-row" id="homeCats"></div>
   </div>
 
-  <div class="sec-head"><h3>为你推荐</h3><span class="more" onclick="HomePage.reshuffleRec()"><span class="material-icons">refresh</span>换一批</span></div>
-  <div class="h-scroll" id="recCards"></div>
+  <div class="home-sec" data-sec="hot">
+    <div class="sec-head"><h3>热门电台</h3><span class="more" onclick="RadioUI.switchTab(1)">查看更多<span class="material-icons">chevron_right</span></span></div>
+    <div id="hotList"></div>
+  </div>
 
-  <div class="sec-head"><h3>最近收听</h3><span class="more" onclick="RadioUI.goHistory()">全部<span class="material-icons">chevron_right</span></span></div>
-  <div id="recentList"></div>
+  <!-- 广告位：原生桥接失败时降级 mock 横幅；目录未回填前不显示 -->
+  <div class="home-sec" data-sec="ad"><div class="ad-slot" id="homeAd" data-intercept="true"></div></div>
+
+  <div class="home-sec" data-sec="rec">
+    <div class="sec-head"><h3>为你推荐</h3><span class="more" onclick="HomePage.reshuffleRec()"><span class="material-icons">refresh</span>换一批</span></div>
+    <div class="h-scroll" id="recCards"></div>
+  </div>
+
+  <div class="home-sec" data-sec="recent">
+    <div class="sec-head"><h3>最近收听</h3><span class="more" onclick="RadioUI.goHistory()">全部<span class="material-icons">chevron_right</span></span></div>
+    <div id="recentList"></div>
+  </div>
 </div>
 
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
@@ -44,6 +52,12 @@
   'use strict';
   var D = window.RADIO_DATA, S = window.RadioStore, state = S.state;
   var $ = function (id) { return document.getElementById(id); };
+  /* 目录是否已回填：远程 m3u 未回来前 STATIONS 为空，数据区块整体隐藏，不露出空占位 */
+  function ready() { return !!(D.STATIONS && D.STATIONS.length); }
+  function setSec(name, show) {
+    var el = document.querySelector('[data-sec="' + name + '"]');
+    if (el) el.classList.toggle('is-hidden', !show);
+  }
   var slide = 0, slideInt = null, track = null;
   var startX = 0, startY = 0, curDx = 0, dragging = false;
 
@@ -164,15 +178,17 @@
     S.sync();
     var ids = state.hist.map(function (h) { return h.sid; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).slice(0, 3);
     var rows = ids.map(function (id) { var s = D.byId(id); return s ? RadioUI.stationRow(s) : ''; }).join('');
-    $('recentList').innerHTML = rows
-      ? rows
-      : '<div class="empty" style="padding:24px"><span class="material-icons" style="font-size:40px">history</span><div class="d">还没有收听记录，去挑一个电台吧</div></div>';
+    setSec('recent', !!rows);   // 无收听记录时整段隐藏，不留空占位
+    $('recentList').innerHTML = rows || '';
   }
 
   function renderAll() {
     MpSetNavTitle('');
     $('greeting').textContent = RadioUI.greeting();
-    renderBanner(); renderCats(); renderHot(); renderRec(); renderRecent();
+    var ok = ready();
+    ['banner', 'cats', 'hot', 'rec', 'ad'].forEach(function (n) { setSec(n, ok); });
+    if (ok) { renderBanner(); renderCats(); renderHot(); renderRec(); }
+    renderRecent();
   }
 
   function goSlide(i) {
@@ -249,7 +265,7 @@
   RadioUI.bindLifeCycle({
     onLoad: function () { pickAll(); renderAll(); bindSwipe(); restartSlide(); },
     onShow: function () {
-      pickAll(); renderBanner(); renderHot(); renderRec(); renderRecent(); restartSlide();
+      pickAll(); renderAll(); restartSlide();
       if (window.MpSetNavBarHidden) MpSetNavBarHidden(true);
     },
     onHide: function () { if (window.MpSetNavBarHidden) MpSetNavBarHidden(false); }
