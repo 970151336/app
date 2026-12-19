@@ -102,14 +102,19 @@
 
 <!-- 路由初始化（对齐参考站）：注册 Tab 与主题；待外壳挂载后执行 -->
 <script>
-  /* 全局可调参数：需要改时长只改这里一处，看门狗与其它逻辑都从这里读取。
-     SPLASH_MIN_MS：闪屏最少展示时长（毫秒）；首次加载超过该时长则就绪后立即淡出。 */
+  /* 全局可调参数（单位：毫秒）：改时长只改这里一处，下方逻辑统一从 RADIO_CONFIG 读取，
+     逻辑代码里不再写死具体数字。 */
   window.RADIO_CONFIG = window.RADIO_CONFIG || {};
-  window.RADIO_CONFIG.SPLASH_MIN_MS = 1200;
+  window.RADIO_CONFIG.SPLASH_MIN_MS     = 1500;  // 闪屏最少展示时长；首次加载超过它则就绪后立即淡出
+  window.RADIO_CONFIG.SPLASH_FAIL_MS    = 15000; // 组件加载失败兜底超时
+  window.RADIO_CONFIG.WATCHDOG_POLL_MS  = 200;  // 看门狗轮询间隔
+  window.RADIO_CONFIG.IDLE_TIMEOUT_MS   = 3000;  // requestIdleCallback 等待上限
+  window.RADIO_CONFIG.IDLE_FALLBACK_MS  = 1500;  // 老 webview 无空闲回调时的兜底延迟
 
   /* 闪屏看门狗独立于 RadioShellReady：即使外壳脚本整体加载失败，
      也会在超时后给出明确提示，绝不无限期卡在"正在加载"。 */
   (function () {
+    var cfg = window.RADIO_CONFIG;
     var start = Date.now();
     /* 进入应用后、浏览器空闲时才让 SW 后台补缓存其余模板页。
        绝不在首屏渲染/用户交互繁忙时抢带宽——这是「闲时才加载模板」的关键。
@@ -125,11 +130,11 @@
     }
     function whenIdle(fn) {
       try {
-        if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 3000 });
-        else setTimeout(fn, 1500);   // 老 webview 无 requestIdleCallback 时延迟兜底
-      } catch (e) { setTimeout(fn, 1500); }
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: cfg.IDLE_TIMEOUT_MS });
+        else setTimeout(fn, cfg.IDLE_FALLBACK_MS);
+      } catch (e) { setTimeout(fn, cfg.IDLE_FALLBACK_MS); }
     }
-    var MIN_SPLASH_MS = window.RADIO_CONFIG.SPLASH_MIN_MS;   // 取值来自全局配置，避免各处硬编码
+    var MIN_SPLASH_MS = cfg.SPLASH_MIN_MS;   // 取值来自全局配置，避免各处硬编码
     (function check() {
       if (document.querySelector('#ttk-app .tab-item')) {
         var s = document.getElementById('ttkSplash');
@@ -140,12 +145,12 @@
         whenIdle(pingPrefetch);      // 应用已进入 → 排到闲时再补缓存模板
         return;
       }
-      if (Date.now() - start > 15000) {
+      if (Date.now() - start > cfg.SPLASH_FAIL_MS) {
         var tip = document.querySelector('#ttkSplash .tip');
         if (tip) tip.textContent = '部分组件加载失败，请检查网络后下拉刷新';
         return;
       }
-      setTimeout(check, 200);
+      setTimeout(check, cfg.WATCHDOG_POLL_MS);
     })();
   })();
 

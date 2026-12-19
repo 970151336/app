@@ -18,7 +18,7 @@
  * ============================================================ */
 'use strict';
 
-var VERSION = 'v20261220p';
+var VERSION = 'v20261220q';
 var CACHE = 'radio-static-' + VERSION;
 
 /* 首屏必需资源（本地，同源）：外壳 + 框架 + 样式 + 核心 JS + 首页 HTML。
