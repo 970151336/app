@@ -170,6 +170,7 @@
   }
 
   function renderAll() {
+    MpSetNavTitle('');
     $('greeting').textContent = RadioUI.greeting();
     renderBanner(); renderCats(); renderHot(); renderRec(); renderRecent();
   }

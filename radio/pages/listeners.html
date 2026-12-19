@@ -82,6 +82,7 @@
   }
 
   function render() {
+    MpSetNavTitle('');
     $('lsOnline').textContent = D.LISTENERS.filter(function (l) { return l.online; }).length;
     $('lsRegions').textContent = new Set(D.LISTENERS.map(function (l) { return l.country; })).size;
     renderMap(); renderChips(); renderList();

@@ -119,6 +119,7 @@
   /* centerWhich: 'cat' | 'area' | 'both'；不传则保持原滚动位置。
      keepList=true 时只刷新筛选条/计数，不重建列表（首次 onLoad 隐藏阶段用）。 */
   function render(centerWhich, keepList) {
+    MpSetNavTitle('');
     var arr = renderChips(centerWhich);
     if (!keepList) mountOrReset(arr);
   }

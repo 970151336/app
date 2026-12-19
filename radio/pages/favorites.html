@@ -28,6 +28,7 @@
   var $ = function (id) { return document.getElementById(id); };
 
   function render() {
+    MpSetNavTitle('');
     S.sync();
     $('favEditBtn').textContent = state.favEdit ? '完成' : '管理';
     var arr = D.STATIONS.filter(function (s) { return S.hasFav(s.id); });
