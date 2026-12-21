@@ -109,10 +109,18 @@
     }
   });
 
+  /* 数据热更新（远程 m3u 回来）后的重绘：
+     若当前停留在搜索结果页，必须用最新数据重搜一次——否则冷启动时若在数据
+     回来前搜过词，会一直停在"未找到"，明明 API 后来返回了对应电台也不刷新。
+     首页/默认态则只重绘热门词与历史。 */
+  function refreshFromData() {
+    if (lastQ && $('searchResult').style.display !== 'none') doSearch(lastQ);
+    else renderDefault();
+  }
   window.RadioPage = {
     openDetail: function (id) { RadioUI.goDetail(id); },
     toggleFav: function (id) { RadioUI.toggleFav(id); S.sync(); doSearch(lastQ); },
-    refresh: renderDefault
+    refresh: refreshFromData
   };
 
   RadioUI.bindLifeCycle({ onLoad: renderDefault });

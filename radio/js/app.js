@@ -189,19 +189,35 @@
     function onPlayFail() { /* 交由 error/waiting 兜底 */ }
     /* 优先带声音起播。Safari/iOS 若拦截有声音的自动播放，再回退静音起播，
        用户可在播放器点音量键开启声音。若一开始就静音，用户会误以为"没在播"。 */
-    function playAudio() {
+    function playAudio(seq) {
       var p = null;
       try { p = audio.play(); } catch (e) {}
       if (p && typeof p.catch === 'function') {
         p.catch(function (e) {
+          /* 过期切台的 play() 被中止会产生 AbortError；这类拒绝必须忽略，
+             否则会把已经切到的新台误设为静音/错误（快速连点时的竞态）。 */
+          if (seq != null && seq !== loadSeq) return;
           if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') && !audio.muted) {
             audio.muted = true; syncMuteUI();
-            audio.play().catch(onPlayFail);
+            var p2 = null;
+            try { p2 = audio.play(); } catch (e2) {}
+            if (p2 && typeof p2.then === 'function') {
+              p2.then(function () {
+                if (seq != null && seq !== loadSeq) return;
+                /* 静音起播成功后，音频元素已获得用户激活；随后解除静音通常被允许。
+                   这样切台后能自动恢复声音，而不是一直"有进度条却没声音"。 */
+                setTimeout(function () {
+                  if (seq != null && seq !== loadSeq) return;
+                  if (audio.muted) { audio.muted = false; syncMuteUI(); }
+                }, 80);
+              }).catch(onPlayFail);
+            }
           }
         });
       }
     }
-    function onStreamError() {
+    function onStreamError(seq) {
+      if (seq != null && seq !== loadSeq) return;   // 旧负载的错误不污染当前台
       clearNativeTimer();
       state.loading = false; state.error = true; state.playing = false;
       setMediaState('none');
@@ -214,7 +230,7 @@
       clearNativeTimer();
       audio.src = proxyUrl(s.url);
       audio.muted = false; syncMuteUI();  // 优先有声起播，被自动播放策略拦截时由 playAudio 回退静音
-      playAudio();
+      playAudio(seq);
       // canPlayType 为 "maybe" 但实际不支持时，会静默失败（readyState 0 / MEDIA_ERR_SRC_NOT_SUPPORTED）。
       // 给一个探测窗口：超时仍未 playing 则降级 hls.js。
       nativeTimer = setTimeout(function () {
@@ -241,11 +257,11 @@
       hls.on(w.Hls.Events.MANIFEST_PARSED, function () {
         if (seq !== loadSeq) return;
         audio.muted = false; syncMuteUI();
-        playAudio();
+        playAudio(seq);
       });
       hls.on(w.Hls.Events.ERROR, function (ev, data) {
         if (seq !== loadSeq || !data || !data.fatal) return;
-        onStreamError();
+        onStreamError(seq);
       });
     }
 
@@ -272,20 +288,25 @@
       audio.addEventListener('waiting', function () { if (!state.playing && !pausedByUser) { state.loading = true; updatePlayUI(); } });
       audio.addEventListener('stalled', function () { if (!state.playing && !pausedByUser) { state.loading = true; updatePlayUI(); } });
       audio.addEventListener('error', function () {
+        // 同一个 audio 元素被多次切流，error 可能是上一条流迟到的事件。
+        // 用 seq 比对丢弃过期错误，避免把刚切到的新台误判为失败。
+        var errSeq = loadSeq;
         if (streamKind === 'native') {
           // 原生负载失败（含 error code 4 = 不支持）：立即降级 hls.js
           var s = D.byId(state.current);
-          if (s && s.fmt === 'm3u8') { playHls(s, loadSeq); return; }
+          if (s && s.fmt === 'm3u8') { playHls(s, errSeq); return; }
         }
-        onStreamError();
+        onStreamError(errSeq);
       });
     }
     function startStream(s) {
       detachHls();
       clearNativeTimer();
+      /* 切台不调用 audio.load()：load() 会强制丢弃缓冲、中止上一次 play()，
+         在 iOS 上极易触发 AbortError 并让 playAudio 走静音回退，
+         表现为"进度条在走却没声音"；快速连点时还会造成多次中止叠加、疑似闪退。
+         直接给 audio.src 赋新值即可隐式中止旧加载并开始新加载。 */
       audio.pause();
-      audio.removeAttribute('src');
-      audio.load();
       var seq = ++loadSeq;
       pausedByUser = false;
       state.loading = true; state.error = false; state.playing = false;
@@ -302,7 +323,7 @@
         streamKind = 'direct';
         audio.src = proxyUrl(s.url);
         audio.muted = false; syncMuteUI();
-        playAudio();
+        playAudio(seq);
       }
     }
     bindAudioEvents();
