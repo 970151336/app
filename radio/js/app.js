@@ -168,8 +168,17 @@
       set('play', function () { if (!state.playing) togglePlay(); });
       set('pause', function () { if (state.playing) togglePlay(); });
       set('stop', function () { if (state.playing) togglePlay(); });
-      set('previoustrack', function () { prevStation(); });
-      set('nexttrack', function () { nextStation(); });
+      /* 锁屏/控制中心的上一台、下一台：随机换台（与页面内按钮的顺序切台不同）。
+         连点或重复命中同一个台时最多重抽一次，尽量保证真的换了台。 */
+      set('previoustrack', randomStation);
+      set('nexttrack', randomStation);
+      /* iOS Safari 关键：锁屏面板只要存在 seek 动作，就会显示「快退/快进 10 秒」
+         并把上一台/下一台按钮挤掉；而且即使我们没主动注册，系统也会给它默认控件。
+         显式传 null 注销这些动作，才能把位置让给上下台按钮。
+         直播本来也不能拖动进度，注销 seek 对使用没有损失。 */
+      set('seekbackward', null);
+      set('seekforward', null);
+      set('seekto', null);
     }
     bindMediaSession();
 
@@ -245,7 +254,14 @@
         clearNativeTimer();
         state.playing = true; state.loading = false; state.error = false;
         var cur = D.byId(state.current);
-        if (cur) updateMediaSession(cur);   // 兜底：恢复播放/热更新后补齐锁屏元数据
+        if (cur) {
+          updateMediaSession(cur);   // 兜底：恢复播放/热更新后补齐锁屏元数据
+          /* iOS Safari 的坑：页面刚加载（audio 尚未成为 Now Playing）时注册的
+             previoustrack/nexttrack 处理器常被系统忽略，锁屏只显示播放/暂停。
+             音频真正 playing 后再注册一次，上一台/下一台按钮才会出现。
+             重复注册是幂等的，不会叠加处理器。 */
+          bindMediaSession();
+        }
         setMediaState('playing');
         updatePlayUI(); startProg(); refreshPages();
       });
@@ -386,7 +402,7 @@
       state.current = id; state.error = false; state.loading = true; state.playing = false; state.sec = 0;
       S.pushHistory(id);
       updatePlayerStatic(s);
-      updateMediaSession(s); setMediaState('paused');   // 起播前先写好锁屏卡片：电台名 / 应用名 / 台标
+      updateMediaSession(s); bindMediaSession(); setMediaState('paused');   // 起播前先写好锁屏卡片：电台名 / 应用名 / 台标
       updatePlayUI();
       $('mini').classList.add('show');
       refreshPages();
@@ -428,6 +444,17 @@
     }
     function nextStation() { stepStation(1); }
     function prevStation() { stepStation(-1); }
+
+    /* 随机换一台（锁屏上一台/下一台用）：
+     * 从全量目录里随机抽，排除当前台；数据还没回来时静默跳过，避免空指针。 */
+    function randomStation() {
+      var list = D && D.STATIONS;
+      if (!list || !list.length) return;
+      if (list.length === 1) { playStation(list[0].id); return; }
+      var pick = list[Math.floor(Math.random() * list.length)];
+      if (pick.id === state.current) pick = list[(list.indexOf(pick) + 1 + Math.floor(Math.random() * (list.length - 1))) % list.length];
+      playStation(pick.id);
+    }
 
     function updatePlayerStatic(s) {
       $('playerBg').style.background = 'linear-gradient(180deg,' + s.color + 'B8 0%,#0B0B0F 62%)';
@@ -838,7 +865,7 @@
     w.RadioUI = {
       toast: toast,
       playStation: playStation, retryPlay: retryPlay, togglePlay: togglePlay,
-      nextStation: nextStation, prevStation: prevStation,
+      nextStation: nextStation, prevStation: prevStation, randomStation: randomStation,
       openPlayer: openPlayer, closePlayer: closePlayer, setVolume: setVolume,
       toggleMute: toggleMute,
       toggleFav: toggleFav, switchTab: switchTab,
@@ -873,7 +900,7 @@
     var noop = function () {};
     w.RadioUI = {
       toast: function (m) { console.log('[toast]', m); }, playStation: noop, retryPlay: noop,
-      togglePlay: noop, nextStation: noop, prevStation: noop, openPlayer: noop, closePlayer: noop,
+      togglePlay: noop, nextStation: noop, prevStation: noop, randomStation: noop, openPlayer: noop, closePlayer: noop,
       setVolume: noop, toggleMute: noop, toggleFav: noop, switchTab: noop, openSheet: noop,
       closeSheets: noop, renderTimerOpts: noop, setTimer: noop, renderQualityOpts: noop,
       setQuality: noop, doShare: noop, openCommentSheet: noop, submitComment: noop,
