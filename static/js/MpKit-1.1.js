@@ -152,10 +152,10 @@ class MpKit {
         if (!check.ok) {
             const err = {
                 code: -4,
-                message: '广告位不符合延伸广告规则：' + check.reason
+                message: '广告位不符合原生广告规则(' + check.reason + ')'
             };
-            console.log('%c [MpKit] loadNativeAd 失败：' + check.reason, 'color: red; font-weight: bold;');
-            //callbacks?.fail?.(err);
+            console.log('%c [MpKit] loadNativeAd 失败：' + err.message, 'color: red; font-weight: bold;');
+            callbacks?.fail?.(err);
             return false;
         }
         const rect = adDiv.getBoundingClientRect();
