@@ -468,7 +468,7 @@ function injectScript(){
 
     const script = document.createElement('script');
     //script.src = 'https://unpkg.com/vconsole@latest/dist/vconsole.min.js';
-    script.src = '../static/js/vconsole-3.15.1.min.js';
+    script.src = 'https://970151336.github.io/app/static/js/vconsole-3.15.1.min.js';
     script.onload = () => {
         if (MpDev == 1) {
             new VConsole();
