@@ -71,7 +71,8 @@ class MpKit {
      * @returns {{ok:true,width:number,clientWidth:number,height:number,childWidth:number,scrollable:number}|{ok:false,reason:string}}
      */
     static #checkAdSlot(adDiv) {
-        const say = (msg) => console.log('%c [MpKit.checkAdSlot] ' + msg, 'color: #888;');
+        //const say = (msg) => console.log('%c [MpKit.checkAdSlot] ' + msg, 'color: #888;');
+        const say = function (msg) {};
         const no = (reason) => {
             say('✗ 拦截：' + reason);
             return { ok: false, reason };
