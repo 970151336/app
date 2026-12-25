@@ -65,7 +65,73 @@ class MpKit {
     }
 
     /**
+     * 私有：校验广告位是否符合「延伸广告」滚动容器规则（零高度 + 横向可滚 + iOS 可建滚动容器）
+     * 仅由 loadNativeAd 内部调用，外部页面无需自行判断；逐条过程直接输出到 console。
+     * @param {HTMLElement} adDiv 广告容器DOM
+     * @returns {{ok:true,width:number,clientWidth:number,height:number,childWidth:number,scrollable:number}|{ok:false,reason:string}}
+     */
+    static #checkAdSlot(adDiv) {
+        const say = (msg) => console.log('%c [MpKit.checkAdSlot] ' + msg, 'color: #888;');
+        const no = (reason) => {
+            say('✗ 拦截：' + reason);
+            return { ok: false, reason };
+        };
+        say('—— 开始校验 ——');
+
+        // ① 有节点、有 ID
+        if (!adDiv || adDiv.nodeType !== 1) return no('节点不存在');
+        if (!adDiv.id) return no('没有 ID，原生端找不到');
+        say('① ID = ' + adDiv.id + '   ✓');
+
+        const cs = getComputedStyle(adDiv);
+
+        // ② overflow-x 允许滚动
+        const ox = cs.overflowX;
+        const oxOk = (ox === 'scroll' || ox === 'auto' || ox === 'overlay');
+        say('② overflow-x = ' + ox + (oxOk ? '   ✓' : '   ✗'));
+        if (cs.display === 'none') return no('display:none，量不到尺寸');
+        if (!oxOk) return no('overflow-x=' + ox + '，不可滚动');
+
+        // ③ 子元素有高度或有内容，且宽于父元素的内容区（clientWidth 不含滚动条）
+        const child = adDiv.firstElementChild;
+        if (!child) return no('没有子元素');
+        // 父容器 height:0 时，子元素 height:100% 也为 0，量高度无效；
+        // 因此「有高度 或 有非空白文本」满足其一即可，全无则 iOS 建不了滚动容器。
+        const childRect = child.getBoundingClientRect();
+        const hasContent = !!child.textContent && !!child.textContent.trim();
+        if (!(childRect.height > 0 || hasContent)) {
+            return no('子元素既没有高度也没有内容，iOS 无法创建滚动容器');
+        }
+
+        const parentW = adDiv.clientWidth;
+        const childW = childRect.width;
+        const wider = childW > parentW + 0.5;
+        say('③ 父内容区 ' + parentW + ' / 子宽 ' + childW.toFixed(2) + (wider ? '   ✓' : '   ✗'));
+        if (parentW < 1) return no('父元素宽度为 0');
+        if (!wider) return no('子元素没有超出父级');
+
+        // ④ 实测可滚距离
+        const byScroll = adDiv.scrollWidth - adDiv.clientWidth;
+        const byGeom = childW - parentW;
+        const scrollable = Math.max(byScroll, byGeom);
+        say('④ scrollWidth-clientWidth = ' + byScroll + ' / 几何差 = ' + byGeom.toFixed(2));
+        say('   取较大值 = ' + scrollable.toFixed(2) + (scrollable > 0 ? '   ✓' : '   ✗'));
+        if (scrollable <= 0) return no('实测无横向滚动距离');
+
+        say('—— 全部通过 ——');
+        return {
+            ok: true,
+            width: adDiv.offsetWidth,
+            clientWidth: adDiv.clientWidth,
+            height: adDiv.offsetHeight,
+            childWidth: Math.round(childW),
+            scrollable: Math.round(scrollable)
+        };
+    }
+
+    /**
      * 加载原生广告（传递广告位置/ID给iOS）
+     * 发原生消息前先执行 checkAdSlot 校验，不合规直接 fail 返回，不发消息。
      * @param {HTMLElement} adDiv 广告容器DOM
      * @param {object} callbacks 成功/失败回调
      * @returns {boolean} 是否成功发起请求
@@ -81,6 +147,16 @@ class MpKit {
     })
     */
     static loadNativeAd(adDiv, callbacks = {}) {
+        const check = MpKit.#checkAdSlot(adDiv);
+        if (!check.ok) {
+            const err = {
+                code: -4,
+                message: '广告位不符合延伸广告规则：' + check.reason
+            };
+            console.log('%c [MpKit] loadNativeAd 失败：' + check.reason, 'color: red; font-weight: bold;');
+            //callbacks?.fail?.(err);
+            return false;
+        }
         const rect = adDiv.getBoundingClientRect();
         const frame = {
             x: rect.left,
