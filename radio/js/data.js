@@ -69,10 +69,24 @@
 
   function byId(id) { return STATIONS.find(function (s) { return s.id === id; }) || null; }
 
+  /* 稳定标识：与 store.js 的 stationKey 同公式，供目录对象尚未带 key 字段时兜底。
+     收藏/历史按此标识持久化，不受每日 m3u 顺序变化影响。 */
+  function stationKey(s) {
+    if (!s) return '';
+    var name = String(s.name == null ? '' : s.name).replace(/\s+/g, ' ').trim();
+    var url = String(s.url == null ? '' : s.url).trim();
+    return name + '\u0000' + url;
+  }
+  function byKey(key) {
+    if (!key) return null;
+    var f = (w.RadioStore && w.RadioStore.stationKey) || stationKey;
+    return STATIONS.find(function (s) { return (s.key || f(s)) === key; }) || null;
+  }
+
   w.RADIO_DATA = {
     CATS: CATS, AREAS: AREAS, STATIONS: STATIONS, BANNERS: BANNERS,
     HOT_WORDS: HOT_WORDS, QUALITIES: QUALITIES, TIMER_OPTS: TIMER_OPTS,
     COMMENT_POOL: COMMENT_POOL, REASON_BY_CAT: REASON_BY_CAT, LISTENERS: LISTENERS, LAND_PATHS: LAND_PATHS,
-    byId: byId
+    byId: byId, byKey: byKey, stationKey: stationKey
   };
 })(window);

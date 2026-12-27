@@ -20,6 +20,18 @@
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
   }
 
+  /* ---------- 电台稳定标识（收藏/历史持久化身份） ----------
+     上游目录每天测活重生成，顺序序号 s.id 每天都会漂移，不能用它存收藏/历史。
+     改用「规范化电台名 + NUL + 音频流地址」组合，唯一且跨天稳定：
+     名称相同但流不同、或流相同但名称有细微差别的电台，都会被视为不同条目。
+     NUL 不会出现在正常名称/URL 中，避免组合歧义。 */
+  function stationKey(s) {
+    if (!s) return '';
+    var name = String(s.name == null ? '' : s.name).replace(/\s+/g, ' ').trim();
+    var url = String(s.url == null ? '' : s.url).trim();
+    return name + '\u0000' + url;
+  }
+
   /* ---------- 今日收听分钟：按天存储 { date:'YYYY-MM-DD', min:n }，跨天自动归零 ----------
      旧版 sw_min 存的是累计数字、无日期，无法归属到某天，直接按今日 0 起算。 */
   function todayStr() {
@@ -92,10 +104,14 @@
   }
 
   /* 各业务 iframe 各自持有一份 store 副本；收藏/历史由外壳改动并落库后，
-     页面在渲染前调用 sync() 从 localStorage 重新拉取，避免读到过期缓存。 */
+     页面在渲染前调用 sync() 从 localStorage 重新拉取，避免读到过期缓存。
+     旧版存的是顺序数字 id，与新稳定标识（字符串）不匹配，读取时仅在内存中
+     忽略这些失效项，不做迁移、不改写用户原数据。 */
   function sync() {
-    state.favs = new Set(read(KEYS.favs, []));
-    state.hist = read(KEYS.hist, []);
+    var favs = read(KEYS.favs, []);
+    var hist = read(KEYS.hist, []);
+    state.favs = new Set(Array.isArray(favs) ? favs.filter(function (k) { return typeof k === 'string' && k; }) : []);
+    state.hist = Array.isArray(hist) ? hist.filter(function (h) { return h && typeof h.sid === 'string' && h.sid; }) : [];
     state.searchHist = read(KEYS.searchHist, []);
     state.comments = read(KEYS.comments, {});
     state.minutesDate = todayStr();
@@ -127,19 +143,22 @@
     return '今天 ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
   }
 
-  /* ---------- 收藏 / 历史 ---------- */
-  function toggleFav(id) {
-    if (state.favs.has(id)) { state.favs.delete(id); return false; }
-    state.favs.add(id); return true;
+  /* ---------- 收藏 / 历史（入参均为稳定标识 stationKey） ---------- */
+  function toggleFav(key) {
+    if (!key) return false;
+    if (state.favs.has(key)) { state.favs.delete(key); return false; }
+    state.favs.add(key); return true;
   }
-  function hasFav(id) { return state.favs.has(id); }
-  function pushHistory(sid) {
-    state.hist = [{ sid: sid, t: nowLabel() }].concat(state.hist.filter(function (h) { return h.sid !== sid; })).slice(0, 30);
+  function hasFav(key) { return !!key && state.favs.has(key); }
+  function pushHistory(key) {
+    if (!key) return;
+    state.hist = [{ sid: key, t: nowLabel() }].concat(state.hist.filter(function (h) { return h.sid !== key; })).slice(0, 30);
     save();
   }
 
   w.RadioStore = {
     state: state, KEYS: KEYS, save: save, sync: sync,
+    stationKey: stationKey,
     addMinute: addMinute, todayStr: todayStr, pushSearch: pushSearch, clearSearchHist: clearSearchHist,
     esc: esc, param: param, fmtVotes: fmtVotes, fmt: fmt, onlineOf: onlineOf, grad: grad, logoUrl: logoUrl, nowLabel: nowLabel,
     toggleFav: toggleFav, hasFav: hasFav, pushHistory: pushHistory

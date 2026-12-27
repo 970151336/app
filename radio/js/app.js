@@ -12,9 +12,9 @@
    * 加固：单个依赖加载失败/超时都不再让整条链 reject 进而使 RadioUI 缺失。
    * 每个依赖失败时调用对应兜底，保证后续依赖与 defineApp() 一定执行。 */
   var DEPS = [
-    { src: 'js/remote-catalog.js?v=20261219d', fallback: fallbackCatalog },
-    { src: 'js/data.js?v=20261219c', fallback: fallbackData },
-    { src: 'js/store.js?v=20261218e', fallback: fallbackStore }
+    { src: 'js/remote-catalog.js?v=20261227a', fallback: fallbackCatalog },
+    { src: 'js/data.js?v=20261227a', fallback: fallbackData },
+    { src: 'js/store.js?v=20261227a', fallback: fallbackStore }
   ];
 
   /* 依赖失败时的最小兜底：造出结构完整、可运行的最小数据/状态层，
@@ -46,7 +46,9 @@
       CATS: C.CATS, AREAS: C.AREAS, STATIONS: C.STATIONS, BANNERS: C.BANNERS, LISTENERS: C.LISTENERS,
       HOT_WORDS: [], QUALITIES: [{ k: '标准 128k', d: '推荐' }], TIMER_OPTS: [15, 30, 45, 60, 90, 0],
       COMMENT_POOL: [], REASON_BY_CAT: {}, LAND_PATHS: [],
-      byId: function (id) { return C.STATIONS.find(function (s) { return s.id === id; }) || null; }
+      byId: function (id) { return C.STATIONS.find(function (s) { return s.id === id; }) || null; },
+      stationKey: function (s) { return s ? (s.key || (String(s.name || '').replace(/\s+/g, ' ').trim() + '\u0000' + String(s.url || '').trim())) : ''; },
+      byKey: function (key) { return key ? (C.STATIONS.find(function (s) { return (s.key || w.RADIO_DATA.stationKey(s)) === key; }) || null) : null; }
     };
   }
   function fallbackStore() {
@@ -60,6 +62,7 @@
     function noop() {}
     w.RadioStore = {
       state: st, KEYS: {}, save: noop, sync: function () { return st; },
+      stationKey: function (s) { return s ? (s.key || (String(s.name || '').replace(/\s+/g, ' ').trim() + '\u0000' + String(s.url || '').trim())) : ''; },
       addMinute: function () { return ++st.minutes; }, todayStr: function () { return ''; },
       pushSearch: noop, clearSearchHist: noop,
       esc: function (s) { return String(s == null ? '' : s); }, param: function () { return null; },
@@ -421,7 +424,7 @@
       var s = D.byId(id);
       if (!s) return;
       state.current = id; state.error = false; state.loading = true; state.playing = false; state.sec = 0;
-      S.pushHistory(id);
+      S.pushHistory(S.stationKey(s));
       updatePlayerStatic(s);
       updateMediaSession(s); bindMediaSession(); setMediaState('paused');   // 起播前先写好锁屏卡片：电台名 / 应用名 / 台标
       updatePlayUI();
@@ -579,12 +582,15 @@
     function toggleFav(id) {
       id = id || state.current;
       if (!id) return;
-      var added = S.toggleFav(id);
-      toast(added ? '已收藏「' + D.byId(id).name + '」' : '已取消收藏');
+      var s = D.byId(id);
+      if (!s) return;
+      var added = S.toggleFav(S.stationKey(s));
+      toast(added ? '已收藏「' + s.name + '」' : '已取消收藏');
       S.save(); syncFavUI(); refreshPages();
     }
     function syncFavUI() {
-      var faved = state.current && S.hasFav(state.current);
+      var cur = state.current ? D.byId(state.current) : null;
+      var faved = cur && S.hasFav(S.stationKey(cur));
       $('subFav').classList.toggle('faved', !!faved);
       $('subFavIcon').textContent = faved ? 'favorite' : 'favorite_border';
       var statFav = $('statFav'); if (statFav) statFav.textContent = state.favs.size;

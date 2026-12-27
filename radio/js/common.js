@@ -203,7 +203,7 @@
   function stationRow(s, delMode) {
     var ps = playerState();
     var isCur = ps.current === s.id && ps.playing;
-    var faved = S.hasFav(s.id);
+    var faved = S.hasFav(S.stationKey(s));
     var favBtn = delMode
       ? '<div class="fav-del press" onclick="event.stopPropagation();RadioPage.removeFav(' + s.id + ')"><span class="material-icons">delete</span></div>'
       : '<span class="material-icons row-heart' + (faved ? ' faved' : '') + '" onclick="event.stopPropagation();RadioPage.toggleFav(' + s.id + ')">' + (faved ? 'favorite' : 'favorite_border') + '</span>';

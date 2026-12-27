@@ -18,7 +18,7 @@
  * ============================================================ */
 'use strict';
 
-var VERSION = 'v20261221e';
+var VERSION = 'v20261227a';
 var CACHE = 'radio-static-' + VERSION;
 
 /* 首屏必需资源（本地，同源）：外壳 + 框架 + 样式 + 核心 JS + 首页 HTML。
@@ -30,12 +30,12 @@ var PRECACHE = [
   './css/material-icons.css',
   './css/material-icons.css?v=20261218',
   './css/shell.css?v=20261220d',
-  './js/app.js?v=20261221d',
-  './js/runtime.js?v=20261219g',
-  './js/remote-catalog.js?v=20261219d',
-  './js/data.js?v=20261219c',
-  './js/store.js?v=20261218e',
-  './js/common.js?v=20261220h',
+  './js/app.js?v=20261227a',
+  './js/runtime.js?v=20261227a',
+  './js/remote-catalog.js?v=20261227a',
+  './js/data.js?v=20261227a',
+  './js/store.js?v=20261227a',
+  './js/common.js?v=20261227a',
   './js/ad.js?v=20261220c',
   './static/js/hls.min.js?v=20261218',
   './static/fonts/material-icons.woff2',

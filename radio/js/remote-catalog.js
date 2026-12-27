@@ -128,8 +128,9 @@
     var stations = [], seen = {}, areaOrder = [];
     entries.forEach(function (e) {
       var name = e.name.replace(/\s+/g, ' ').trim();
-      var url = e.url;
+      var url = String(e.url || '').trim();
       if (!name || !url) return;
+      /* 稳定标识：规范化名称 + NUL + 流地址，与 store.stationKey 同公式 */
       var key = name + '\u0000' + url;
       if (seen[key]) return;
       seen[key] = 1;
@@ -147,7 +148,7 @@
       var votes = 180 + (h % 8400);
 
       stations.push({
-        id: stations.length + 1, name: name, freq: detectFreq(name), cat: cat,
+        id: stations.length + 1, key: key, name: name, freq: detectFreq(name), cat: cat,
         area: area, lang: lang, votes: votes, host: cat + '广播',
         letter: firstLetter(name), color: color, desc: area + ' · 网络直播',
         logo: e.logo, url: url, fmt: fmt, prog: []
@@ -340,5 +341,5 @@
     fetchRemoteAsync();
   }
 
-  w.RadioCatalog = { URL: M3U_URL, build: buildCatalog, parse: parseM3u, refresh: fetchRemoteAsync };
+  w.RadioCatalog = { URL: M3U_URL, build: buildCatalog, parse: parseM3u, refresh: fetchRemoteAsync, stationKey: function (s) { return s ? (s.key || (String(s.name == null ? '' : s.name).replace(/\s+/g, ' ').trim() + '\u0000' + String(s.url == null ? '' : s.url).trim())) : ''; } };
 })(window);

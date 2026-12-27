@@ -18,8 +18,8 @@
 
 <script src="https://970151336.github.io/app/static/js/MpPageRouter.js"></script>
 <script src="https://970151336.github.io/app/static/js/MpKit-1.1.js"></script>
-<script src="../js/runtime.js?v=20261219g"></script>
-<script src="../js/common.js?v=20261220h"></script>
+<script src="../js/runtime.js?v=20261227a"></script>
+<script src="../js/common.js?v=20261227a"></script>
 <script src="../js/ad.js?v=20261220c"></script>
 <script>
 (function () {
@@ -31,7 +31,7 @@
     MpSetNavTitle('');
     S.sync();
     $('favEditBtn').textContent = state.favEdit ? '完成' : '管理';
-    var arr = D.STATIONS.filter(function (s) { return S.hasFav(s.id); });
+    var arr = D.STATIONS.filter(function (s) { return S.hasFav(S.stationKey(s)); });
     $('favList').innerHTML = arr.length
       ? arr.map(function (s) { return RadioUI.stationRow(s, state.favEdit); }).join('')
       : '<div class="empty"><span class="material-icons">favorite_border</span><div class="t">还没有收藏电台</div><div class="d">点列表红心或播放页收藏，把喜欢的声音留下来</div><button onclick="RadioUI.switchTab(1)">去发现电台</button></div>';
