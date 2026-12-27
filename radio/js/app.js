@@ -12,7 +12,7 @@
    * 加固：单个依赖加载失败/超时都不再让整条链 reject 进而使 RadioUI 缺失。
    * 每个依赖失败时调用对应兜底，保证后续依赖与 defineApp() 一定执行。 */
   var DEPS = [
-    { src: 'js/remote-catalog.js?v=20261227h', fallback: fallbackCatalog },
+    { src: 'js/remote-catalog.js?v=20261227i', fallback: fallbackCatalog },
     { src: 'js/data.js?v=20261227a', fallback: fallbackData },
     { src: 'js/store.js?v=20261227a', fallback: fallbackStore }
   ];

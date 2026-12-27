@@ -57,6 +57,28 @@
     ['生活', ['生活', '老年', '健康', '养生', '旅游', '时尚', '女性', '亲子', '教育', '农村', '乡村', '城乡', '青少年', '少儿', '儿童', '青年', '家庭', '民生', 'life', 'family', 'health', 'youth']]
   ];
   var CATS = ['全部', '新闻', '音乐', '交通', '财经', '戏曲', '体育', '故事', '生活', '综合'];
+  /* 电台库地区固定顺序：热门省份/地区靠前，未列入的地区按原相对顺序排到末尾 */
+  var AREA_ORDER = [
+    '全部', '全国', '广东', '香港', '台湾', '澳门', '网络',
+    '北京', '上海', '重庆', '天津', '江苏', '浙江', '山东', '四川',
+    '河南', '湖北', '福建', '湖南', '河北', '辽宁', '陕西', '安徽',
+    '广西', '云南', '江西', '山西', '贵州', '吉林', '新疆', '黑龙江',
+    '内蒙古', '甘肃', '海南', '宁夏', '青海', '西藏'
+  ];
+  function applyAreaOrder(arr) {
+    if (!arr || !arr.length) return arr;
+    var rank = {};
+    AREA_ORDER.forEach(function (a, i) { rank[a] = i; });
+    var known = [], other = [];
+    arr.forEach(function (a) {
+      if (Object.prototype.hasOwnProperty.call(rank, a)) known.push(a);
+      else other.push(a);
+    });
+    known.sort(function (a, b) { return rank[a] - rank[b]; });
+    var sorted = known.concat(other);
+    arr.splice.apply(arr, [0, arr.length].concat(sorted));   // 原地更新，保持 D.AREAS 引用不变
+    return arr;
+  }
   var SPECIAL_AREA = { '全国广播': '全国', '大陆其他广播': '其他地区', '台湾广播': '台湾', '香港广播': '香港', '澳门广播': '澳门' };
   var PALETTE = ['#E53935', '#FB8C00', '#8E24AA', '#3949AB', '#00ACC1', '#43A047',
     '#F9A825', '#E91E63', '#B71C1C', '#1565C0', '#00897B', '#6D4C41',
@@ -193,7 +215,7 @@
       return stations.some(function (s) { return s.cat === c; });
     });
     var cats = ['全部'].concat(catsPresent);
-    var areas = ['全部'].concat(areaOrder);
+    var areas = applyAreaOrder(['全部'].concat(areaOrder));
 
     var byHot = stations.slice().sort(function (a, b) { return b.votes - a.votes; });
     var bannerPicks = [];
@@ -266,11 +288,7 @@
     if (changed) {
       for (var i = 0; i < c.STATIONS.length; i++) c.STATIONS[i].id = i + 1;
     }
-    if (c.AREAS) {
-      var ai = c.AREAS.indexOf('香港');
-      if (ai < 0) c.AREAS.splice(1, 0, '香港');
-      else if (ai > 1) { c.AREAS.splice(ai, 1); c.AREAS.splice(1, 0, '香港'); }
-    }
+    if (c.AREAS) applyAreaOrder(c.AREAS);
     if (c.CATS && c.CATS.indexOf('新闻') < 0) c.CATS.splice(1, 0, '新闻');
     return c;
   }
