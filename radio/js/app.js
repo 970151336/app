@@ -12,7 +12,7 @@
    * 加固：单个依赖加载失败/超时都不再让整条链 reject 进而使 RadioUI 缺失。
    * 每个依赖失败时调用对应兜底，保证后续依赖与 defineApp() 一定执行。 */
   var DEPS = [
-    { src: 'js/remote-catalog.js?v=20261227g', fallback: fallbackCatalog },
+    { src: 'js/remote-catalog.js?v=20261227h', fallback: fallbackCatalog },
     { src: 'js/data.js?v=20261227a', fallback: fallbackData },
     { src: 'js/store.js?v=20261227a', fallback: fallbackStore }
   ];
@@ -354,9 +354,21 @@
       audio.addEventListener('waiting', function () { if (!state.playing && !pausedByUser) { state.loading = true; updatePlayUI(); } });
       audio.addEventListener('stalled', function () { if (!state.playing && !pausedByUser) { state.loading = true; updatePlayUI(); } });
       audio.addEventListener('pause', function () {
-        /* Safari 在无用户激活时解除静音会自动暂停媒体；同步修正播放态，避免界面显示"播放中"却无声 */
+        /* Mac Safari 无用户激活时会先允许有声 play() 启动一瞬、随后自动暂停，
+           或在解除静音时暂停。此时切静音重试，保证直播持续推进并提示点击开声；
+           若重试仍失败再修正 UI，避免界面显示"播放中"却无声。 */
         setTimeout(function () {
           if (pausedByUser || !state.playing || !audio.paused) return;
+          if (!audio.muted) {
+            audio.muted = true; syncMuteUI();
+            playAudio(loadSeq);
+            setTimeout(function () {
+              if (pausedByUser || !state.playing || !audio.paused) return;
+              state.playing = false; state.loading = false;
+              stopProg(); updatePlayUI(); refreshPages();
+            }, 600);
+            return;
+          }
           state.playing = false; state.loading = false;
           stopProg(); updatePlayUI(); refreshPages();
         }, 0);
