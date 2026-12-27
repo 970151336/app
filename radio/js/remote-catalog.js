@@ -15,6 +15,37 @@
 
   var M3U_URL = 'https://970151336.github.io/task/data/liveradio.m3u';
 
+  /* ---------- 固定置顶：TVB 无线新闻（香港 · 新闻，第一条） ----------
+     上游每日 m3u 不含该台；TVB 官方直播页 https://news.tvb.com/tc/live/C 只有一个频道 C
+     （无线新闻台），名称/图标/简介固定，直接按官方接口数据写死。
+     真实 m3u8 带时效签名，不能写死在目录里：url 存官方直播页地址作为收藏/历史的稳定标识，
+     起播时由 resolveTvbStream() 实时换取播放地址（签名约 30 天有效，建议配代理定时刷新）。 */
+  var TVB_PAGE = 'https://news.tvb.com/tc/live/C';
+  var TVB_STREAM_API = 'https://news.tvb.com/app/public/live/stream/C';
+  /* 官方封面 OSS 带 Content-Disposition: attachment，<img> 无法渲染；改用新闻台官网 App 图标 */
+  var TVB_COVER = 'https://news.tvb.com/apple-touch-icon.png';
+  /* 官方接口实时签发的 m3u8 兜底地址（hdnea exp=1800935283，约至 2027-01-26）；
+     配了 PROXY_BASE 或环境允许跨域时会优先实时向官方接口换取最新地址。 */
+  var TVB_FALLBACK_STREAM = 'https://prd-vcache.edge-global.akamai.tvb.com/__cl/slocalr2526/__c/ott_C_h264/__op/bks/__f/index.m3u8?hdnea=ip=0.0.0.0~st=1798343283~exp=1800935283~acl=/__cl/slocalr2526/__c/ott_C_h264/__op/bks/__f/*~hmac=ba2f4a691d345d4bcac384cdb2e9d696b47c95f03b3cf26d8b788c2da9d8d744&p=1792';
+
+  /* 上游若也曾收录同名「无线新闻/無綫新聞台」，以本固定台为准，避免列表里出现两个重复台 */
+  function isPinnedTvbName(name) {
+    return /^(无线新闻|無綫新聞|无线新闻台|無綫新聞台|tvb新闻|tvb新聞)$/i.test(String(name || '').replace(/\s+/g, ' ').trim());
+  }
+
+  function makeTvbStation() {
+    return {
+      id: 1, key: '无线新闻\u0000' + TVB_PAGE,
+      name: '无线新闻', freq: '在线直播', cat: '新闻', area: '香港', lang: '粤语',
+      votes: 9999, host: '新闻广播', letter: '无',
+      color: '#E53935', desc: '中国香港 · 无线新闻台直播',
+      logo: TVB_COVER,
+      url: TVB_PAGE, fmt: 'm3u8',
+      liveSource: 'tvb', streamUrl: TVB_FALLBACK_STREAM,
+      prog: []
+    };
+  }
+
   var CAT_RULES = [
     ['交通', ['交通', '路况', '汽车', '出行', '高速', 'traffic', 'auto', 'car', 'transport']],
     ['财经', ['财经', '经济', '經濟', '財經', '金融', '一财', '商业', '股票', '财富', 'economy', 'economics', 'finance', 'business']],
@@ -125,11 +156,14 @@
 
   function buildCatalog(text) {
     var entries = parseM3u(text);
-    var stations = [], seen = {}, areaOrder = [];
+    /* 固定台置顶：香港分类下第一条，标签为「新闻」；其余台按原顺序排在后面 */
+    var tvb = makeTvbStation();
+    var stations = [tvb], seen = {}, areaOrder = ['香港'];
+    seen[tvb.key] = 1;
     entries.forEach(function (e) {
       var name = e.name.replace(/\s+/g, ' ').trim();
       var url = String(e.url || '').trim();
-      if (!name || !url) return;
+      if (!name || !url || isPinnedTvbName(name)) return;
       /* 稳定标识：规范化名称 + NUL + 流地址，与 store.stationKey 同公式 */
       var key = name + '\u0000' + url;
       if (seen[key]) return;
@@ -210,6 +244,37 @@
     return { CATS: ['全部'], AREAS: ['全部'], STATIONS: [], BANNERS: [], LISTENERS: [], SOURCE: 'empty' };
   }
 
+  /* 旧缓存补固定台：之前缓存的目录没有无线新闻，补到香港分类第一条并重排 id */
+  function ensurePinned(c) {
+    if (!c || !c.STATIONS) return c;
+    var pinned = c.STATIONS.filter(function (s) { return s && s.liveSource === 'tvb'; })[0];
+    var has = !!pinned;
+    if (pinned && pinned.logo !== TVB_COVER) pinned.logo = TVB_COVER;  // 旧缓存修复失效台标
+    /* 去掉旧缓存里上游残留的同名无线新闻，只保留固定台 */
+    var dedup = c.STATIONS.filter(function (s) {
+      return !(s && s.liveSource !== 'tvb' && isPinnedTvbName(s.name));
+    });
+    var changed = false;
+    if (dedup.length !== c.STATIONS.length) {
+      c.STATIONS.splice.apply(c.STATIONS, [0, c.STATIONS.length].concat(dedup));
+      changed = true;
+    }
+    if (!has) {
+      c.STATIONS.unshift(makeTvbStation());
+      changed = true;
+    }
+    if (changed) {
+      for (var i = 0; i < c.STATIONS.length; i++) c.STATIONS[i].id = i + 1;
+    }
+    if (c.AREAS) {
+      var ai = c.AREAS.indexOf('香港');
+      if (ai < 0) c.AREAS.splice(1, 0, '香港');
+      else if (ai > 1) { c.AREAS.splice(ai, 1); c.AREAS.splice(1, 0, '香港'); }
+    }
+    if (c.CATS && c.CATS.indexOf('新闻') < 0) c.CATS.splice(1, 0, '新闻');
+    return c;
+  }
+
   /* 读本地缓存：同步、毫秒级；结构不完整或解析失败视为无缓存 */
   function readCache() {
     try {
@@ -218,7 +283,7 @@
       var obj = JSON.parse(raw);
       var c = obj && obj.catalog;
       if (!c || !c.STATIONS || !c.STATIONS.length || !c.CATS || !c.AREAS) return null;
-      return c;
+      return ensurePinned(c);
     } catch (e) { return null; }
   }
 
@@ -252,6 +317,74 @@
     C.SOURCE_URL = catalog.SOURCE_URL;
     // 远程成功后写回本地缓存：下次启动直接从本地读上次成功的真实数据
     writeCache(C);
+  }
+
+  /* ---------- TVB 直播地址实时解析 ----------
+     官方 POST /app/public/live/stream/C 返回带时效签名的 m3u8，但该接口未开放 CORS：
+     - 配了 Cloudflare Worker（RADIO_CONFIG.PROXY_BASE）时走服务端 /tvb/stream 实时换取；
+     - 否则前端直尝试官方接口（原生 WebView / 未来开放 CORS 时生效）；
+     - 不可达时回退内置的近期有效签名地址，保证 iOS 原生 HLS 立即可播。 */
+  var tvbCache = { url: '', expireAt: 0, lastTry: 0, pending: null };
+  function syncTvbStream(url) {
+    var C = w.RADIO_CATALOG, list = C && C.STATIONS;
+    if (!list || !url) return;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].liveSource === 'tvb') { list[i].streamUrl = url; return; }
+    }
+  }
+  function fetchTvbOnce(url) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', url, true);
+      xhr.timeout = 8000;
+      try { xhr.setRequestHeader('Accept', 'application/json'); } catch (e) {}
+      xhr.onload = function () {
+        if (xhr.status < 200 || xhr.status >= 300) { reject(new Error('HTTP ' + xhr.status)); return; }
+        try {
+          var j = JSON.parse(xhr.responseText), d = j && j.data;
+          var u = d && (d.stream_url || d.url);
+          if (!u) { reject(new Error('no stream_url')); return; }
+          var exp = Number(d.expire_time) || 0;
+          resolve({ url: u, expireAt: exp ? exp * 1000 : Date.now() + 30 * 60 * 1000 });
+        } catch (e) { reject(e); }
+      };
+      xhr.onerror = xhr.ontimeout = function () { reject(new Error('network')); };
+      try { xhr.send(null); } catch (e) { reject(e); }
+    });
+  }
+  function resolveTvbStream(force) {
+    var now = Date.now();
+    if (!force && tvbCache.url && now < tvbCache.expireAt - 60000) return Promise.resolve(tvbCache.url);
+    if (w.RADIO_CONFIG && w.RADIO_CONFIG.TVB_STREAM_URL) {
+      tvbCache.url = w.RADIO_CONFIG.TVB_STREAM_URL;
+      tvbCache.expireAt = now + 30 * 60 * 1000;
+      return Promise.resolve(tvbCache.url);
+    }
+    /* 实时接口不可达后 5 分钟内冷却，避免每次切台都白等一次跨域失败 */
+    if (!force && tvbCache.lastTry && now - tvbCache.lastTry < 5 * 60 * 1000) {
+      return Promise.resolve(tvbCache.url || TVB_FALLBACK_STREAM);
+    }
+    if (tvbCache.pending) return tvbCache.pending;
+    tvbCache.lastTry = now;
+    var base = ((w.RADIO_CONFIG && w.RADIO_CONFIG.PROXY_BASE) || '').replace(/\/$/, '');
+    var urls = base ? [base + '/tvb/stream', TVB_STREAM_API] : [TVB_STREAM_API];
+    var i = 0;
+    function next() {
+      if (i >= urls.length) {
+        return TVB_FALLBACK_STREAM
+          ? Promise.resolve(TVB_FALLBACK_STREAM)
+          : Promise.reject(new Error('TVB stream unavailable'));
+      }
+      var u = urls[i++];
+      return fetchTvbOnce(u).then(function (r) {
+        tvbCache.url = r.url; tvbCache.expireAt = r.expireAt;
+        syncTvbStream(r.url);
+        return r.url;
+      }, next);
+    }
+    tvbCache.pending = next().then(function (url) { tvbCache.pending = null; return url; },
+                                    function (e) { tvbCache.pending = null; throw e; });
+    return tvbCache.pending;
   }
 
   /* 远程目录更新后：重算派生字段并通知各页面重绘（异常被隔离，不影响其它页） */
@@ -341,5 +474,9 @@
     fetchRemoteAsync();
   }
 
-  w.RadioCatalog = { URL: M3U_URL, build: buildCatalog, parse: parseM3u, refresh: fetchRemoteAsync, stationKey: function (s) { return s ? (s.key || (String(s.name == null ? '' : s.name).replace(/\s+/g, ' ').trim() + '\u0000' + String(s.url == null ? '' : s.url).trim())) : ''; } };
+  w.RadioCatalog = {
+    URL: M3U_URL, build: buildCatalog, parse: parseM3u, refresh: fetchRemoteAsync,
+    resolveTvbStream: resolveTvbStream, syncTvbStream: syncTvbStream, TVB_PAGE: TVB_PAGE,
+    stationKey: function (s) { return s ? (s.key || (String(s.name == null ? '' : s.name).replace(/\s+/g, ' ').trim() + '\u0000' + String(s.url == null ? '' : s.url).trim())) : ''; }
+  };
 })(window);

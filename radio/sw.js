@@ -18,7 +18,7 @@
  * ============================================================ */
 'use strict';
 
-var VERSION = 'v20261227a';
+var VERSION = 'v20261227f';
 var CACHE = 'radio-static-' + VERSION;
 
 /* 首屏必需资源（本地，同源）：外壳 + 框架 + 样式 + 核心 JS + 首页 HTML。
@@ -30,9 +30,9 @@ var PRECACHE = [
   './css/material-icons.css',
   './css/material-icons.css?v=20261218',
   './css/shell.css?v=20261220d',
-  './js/app.js?v=20261227a',
+  './js/app.js?v=20261227f',
   './js/runtime.js?v=20261227a',
-  './js/remote-catalog.js?v=20261227a',
+  './js/remote-catalog.js?v=20261227f',
   './js/data.js?v=20261227a',
   './js/store.js?v=20261227a',
   './js/common.js?v=20261227a',
@@ -122,6 +122,93 @@ function prefetchTemplates() {
   }).catch(function () { prefetchRunning = false; });
 }
 
+/* ---------- TVB 无线新闻 HLS 同源代理 ----------
+   TVB 的 Akamai 主清单用 Set-Cookie(hdntl) 鉴权；Safari 默认屏蔽第三方 Cookie，
+   子清单/分片会 403；AES 密钥只允许 www.tvb.com / news.tvb.com 跨域。
+   这里由 SW 在同源下代理整条 HLS 链：带上主清单的 hdnea 签名查询参数，
+   并改写清单里的子清单/分片/密钥地址为同源 __tvb__/ 路径，Safari 与 hls.js 都能播。 */
+/* TVB AES-128 直播密钥自 2021-09-28 起固定未变（16 字节）。
+   源站 ads.cdn.tvb.com 仅允许 www.tvb.com 跨域，SW 里 no-cors 取回的是不透明响应，
+   hls.js 经 XHR 无法读取，因此同源直接返回这 16 字节，Chrome/Safari 都能解密分片。 */
+var TVB_KEY_BYTES = new Uint8Array([
+  0xb1, 0x01, 0x91, 0xa0, 0xe1, 0x6c, 0xa8, 0x7a,
+  0x91, 0x26, 0xc6, 0x14, 0xca, 0xab, 0x04, 0xfc
+]);
+var tvbState = { master: '', base: '', query: '' };
+
+function setTvbMaster(u) {
+  if (!u) return;
+  try {
+    var p = new URL(u);
+    var i = p.pathname.indexOf('/__f/');
+    if (i < 0) return;
+    tvbState.master = u;
+    tvbState.base = p.origin + p.pathname.slice(0, i + 5);
+    tvbState.query = p.search.replace(/^\?/, '');
+  } catch (e) {}
+}
+function tvbToProxy(rel, upstream) {
+  var abs;
+  try { abs = new URL(rel, upstream).href; } catch (e) { return rel; }
+  var p = new URL(abs);
+  var i = p.pathname.indexOf('/__f/');
+  if (i >= 0) return self.registration.scope + '__tvb__/p' + p.pathname.slice(i + 4);
+  if (/\/newskeys\/live\.key$/i.test(p.pathname)) return self.registration.scope + '__tvb__/k/live.key';
+  return abs;
+}
+function tvbRewrite(txt, upstream) {
+  return txt.split(/\r?\n/).map(function (raw) {
+    var l = raw.trim();
+    if (!l) return raw;
+    if (l.charAt(0) === '#') {
+      return raw.replace(/(URI=")([^"]+)(")/g, function (_, a, uri, c) {
+        return a + tvbToProxy(uri, upstream) + c;
+      });
+    }
+    return tvbToProxy(l, upstream);
+  }).join('\n');
+}
+function handleTvb(req, url, scopeRoot) {
+  var prefix = new URL('__tvb__/', scopeRoot).pathname;
+  var rel = url.pathname.slice(prefix.length);
+  var target, manifest = false;
+
+  if (rel === 'master.m3u8') {
+    var m = url.searchParams.get('m') || tvbState.master;
+    if (!m) return Promise.resolve(new Response('TVB token missing', { status: 400 }));
+    setTvbMaster(m);
+    target = m; manifest = true;
+  } else if (rel.indexOf('p/') === 0) {
+    if (!tvbState.base) return Promise.resolve(new Response('TVB token missing', { status: 400 }));
+    target = tvbState.base + rel.slice(2) + (tvbState.query ? '?' + tvbState.query : '');
+    manifest = /\.m3u8$/i.test(rel);
+  } else if (rel.indexOf('k/') === 0) {
+    return Promise.resolve(new Response(TVB_KEY_BYTES, {
+      status: 200,
+      headers: { 'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store' }
+    }));
+  } else {
+    return Promise.resolve(new Response('not found', { status: 404 }));
+  }
+
+  var opt = { mode: 'cors', cache: 'no-store' };
+  var range = req.headers.get('Range');
+  if (range) opt.headers = { Range: range };
+  return fetch(target, opt).then(function (res) {
+    if (manifest && res.ok) {
+      return res.text().then(function (t) {
+        return new Response(tvbRewrite(t, target), {
+          status: 200,
+          headers: { 'Content-Type': 'application/vnd.apple.mpegurl', 'Cache-Control': 'no-store' }
+        });
+      });
+    }
+    return res;
+  }).catch(function (e) {
+    return new Response('TVB proxy error', { status: 502 });
+  });
+}
+
 /* 直播流 / 实时数据：必须走网络，绝不缓存 */
 function isLive(req, url) {
   if (req.destination === 'media' || req.destination === 'audio' || req.destination === 'video') return true;
@@ -141,6 +228,13 @@ self.addEventListener('fetch', function (e) {
   var url;
   try { url = new URL(req.url); } catch (err) { return; }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+  /* TVB 同源 HLS 代理优先于 isLive/isStatic，否则 .m3u8/.ts 会被当成直播直连 */
+  var scopeRoot = self.registration.scope;
+  var tvbPrefix = new URL('__tvb__/', scopeRoot).pathname;
+  if (url.origin === new URL(scopeRoot).origin && url.pathname.indexOf(tvbPrefix) === 0) {
+    e.respondWith(handleTvb(req, url, scopeRoot));
+    return;
+  }
   if (isLive(req, url)) return;      // 直播/实时数据：交给浏览器直接走网络
   if (!isStatic(url)) return;        // 其余请求不接管
 
@@ -176,5 +270,12 @@ self.addEventListener('message', function (e) {
     );
   } else if (e.data && e.data.type === 'PREFETCH_TEMPLATES') {
     prefetchTemplates();   // 闲时补缓存其余模板页（幂等，串行）
+  } else if (e.data && e.data.type === 'TVB_TOKEN' && e.data.url) {
+    setTvbMaster(e.data.url);  // 起播时同步最新签名地址到 SW
+  } else if (e.data && e.data.type === 'TVB_PING') {
+    /* 供页面确认当前接管的 SW 已具备 __tvb__ 代理能力，避免旧版 SW 导致 404 */
+    if (e.ports && e.ports[0]) {
+      try { e.ports[0].postMessage({ tvbProxy: true }); } catch (err) {}
+    }
   }
 });

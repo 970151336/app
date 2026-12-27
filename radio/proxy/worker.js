@@ -16,11 +16,16 @@
  * 说明：只代理 http/https；https 源在前端已直连，不会进到这里。
  * ============================================================ */
 
-const CORS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET,HEAD,OPTIONS',
-  'Access-Control-Allow-Headers': '*'
-};
+function cors(request) {
+  /* 回显 Origin 并放开凭据：TVB 直播清单/分片靠 Cookie 鉴权，hls.js 需 withCredentials */
+  const origin = request.headers.get('Origin') || '*';
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET,HEAD,POST,OPTIONS',
+    'Access-Control-Allow-Headers': '*'
+  };
+}
 
 /* 把相对地址按源站基准解析成绝对地址；失败返回 null */
 function absUri(ref, base) {
@@ -60,9 +65,36 @@ function rewriteManifest(text, target, selfOriginPath) {
 
 async function handle(request) {
   const url = new URL(request.url);
+  const CORS = cors(request);
 
   if (request.method === 'OPTIONS') {
     return new Response(null, { headers: CORS });
+  }
+
+  /* TVB 无线新闻实时流地址：官方 POST 接口未开放浏览器跨域，由 Worker 代为换取。
+     前端访问 <PROXY_BASE>/tvb/stream，返回官方 JSON（含带签名的 stream_url）。 */
+  if (url.pathname === '/tvb/stream' || url.pathname === '/tvb/stream/') {
+    if (request.method !== 'POST' && request.method !== 'GET') {
+      return new Response('method not allowed', { status: 405, headers: CORS });
+    }
+    let upstream;
+    try {
+      upstream = await fetch('https://news.tvb.com/app/public/live/stream/C', {
+        method: 'POST',
+        headers: {
+          'Accept': 'application/json',
+          'User-Agent': request.headers.get('User-Agent')
+            || 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15'
+        },
+        cf: { cacheTtl: 0 }
+      });
+    } catch (e) {
+      return new Response('upstream error: ' + (e && e.message), { status: 502, headers: CORS });
+    }
+    return new Response(await upstream.text(), {
+      status: upstream.status,
+      headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+    });
   }
 
   const targetRaw = url.searchParams.get('u') || url.searchParams.get('url');
@@ -75,7 +107,8 @@ async function handle(request) {
     return new Response('only http/https allowed', { status: 400, headers: CORS });
   }
 
-  /* 透传必要请求头：Range 用于点播切片续播；UA 用常见手机标识避免被源站拦截 */
+  /* 透传必要请求头：Range 用于点播切片续播；Cookie 用于 TVB Akamai 鉴权；
+     UA 用常见手机标识避免被源站拦截 */
   const headers = {
     'User-Agent': request.headers.get('User-Agent')
       || 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15'
@@ -84,6 +117,8 @@ async function handle(request) {
   if (range) headers['Range'] = range;
   const accept = request.headers.get('Accept');
   if (accept) headers['Accept'] = accept;
+  const cookie = request.headers.get('Cookie');
+  if (cookie) headers['Cookie'] = cookie;
 
   let upstream;
   try {
@@ -118,7 +153,7 @@ async function handle(request) {
   }
 
   /* 非清单：原样流式转发，不缓冲；剔除会冲突/已自行设定的响应头，其余保留 */
-  const dropHeaders = ['access-control-allow-origin', 'content-type', 'content-length', 'transfer-encoding', 'content-encoding'];
+  const dropHeaders = ['access-control-allow-origin', 'access-control-allow-credentials', 'content-type', 'content-length', 'transfer-encoding', 'content-encoding'];
   const respHeaders = { ...CORS, 'Cache-Control': 'no-store' };
   respHeaders['Content-Type'] = ct || 'audio/mpeg';
   upstream.headers.forEach(function (v, k) {

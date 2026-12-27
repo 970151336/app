@@ -12,7 +12,7 @@
    * 加固：单个依赖加载失败/超时都不再让整条链 reject 进而使 RadioUI 缺失。
    * 每个依赖失败时调用对应兜底，保证后续依赖与 defineApp() 一定执行。 */
   var DEPS = [
-    { src: 'js/remote-catalog.js?v=20261227a', fallback: fallbackCatalog },
+    { src: 'js/remote-catalog.js?v=20261227f', fallback: fallbackCatalog },
     { src: 'js/data.js?v=20261227a', fallback: fallbackData },
     { src: 'js/store.js?v=20261227a', fallback: fallbackStore }
   ];
@@ -105,6 +105,7 @@
        PROXY_BASE 留空则原样直连。代理地址只取全局配置 RADIO_CONFIG.PROXY_BASE 一处。 */
     function proxyUrl(u) {
       if (!u) return u;
+      if (u.indexOf('/__tvb__/') >= 0) return u;     // TVB 同源 SW 代理，不再二次转发
       var base = (w.RADIO_CONFIG && w.RADIO_CONFIG.PROXY_BASE) || '';
       if (!base) return u;
       if (/^https:\/\//i.test(u)) return u;          // https 直连，不走代理
@@ -113,6 +114,57 @@
         var sep = base.indexOf('?') >= 0 ? '&' : '?';
         return base + sep + 'u=' + encodeURIComponent(u);
       } catch (e) { return u; }
+    }
+
+    /* TVB 同源 HLS 代理：Safari 会拦第三方 Cookie，Akamai 子清单/分片直接拉会 403。
+       SW 已接管同源的 __tvb__/ 路径，把清单、分片、密钥都从服务端带上签名取回，
+       浏览器侧只看到同源请求，因此不需要部署额外反代服务器。 */
+    function tvbProxyUrl(liveUrl) {
+      try {
+        var root = w.location.href.replace(/[^/]*$/, '') + '__tvb__/master.m3u8';
+        return liveUrl ? root + '?m=' + encodeURIComponent(liveUrl) : root;
+      } catch (e) { return liveUrl; }
+    }
+    /* 确认当前接管的 SW 已具备 __tvb__ 同源代理能力（旧版 SW 会直接把请求丢给源站得 404）。
+       用 MessageChannel 做一次握手，超时或旧版 SW 返回无应答则继续等待更新，最后才回退直连。 */
+    function swCapable(ctrl) {
+      return new Promise(function (resolve) {
+        if (!ctrl || !ctrl.postMessage || !w.MessageChannel) return resolve(false);
+        var mc, timer;
+        try {
+          mc = new w.MessageChannel();
+          timer = setTimeout(function () { resolve(false); try { mc.port1.close(); } catch (e) {} }, 500);
+          mc.port1.onmessage = function (ev) {
+            clearTimeout(timer);
+            resolve(!!(ev.data && ev.data.tvbProxy));
+            try { mc.port1.close(); } catch (e) {}
+          };
+          ctrl.postMessage({ type: 'TVB_PING' }, [mc.port2]);
+        } catch (e) { resolve(false); }
+      });
+    }
+    /* 首次打开页面时 SW 可能还在激活或仍是旧版本，等它更新并接管后再决定是否走同源代理 */
+    function swController() {
+      var ns = w.navigator && w.navigator.serviceWorker;
+      if (!ns) return Promise.resolve(null);
+      return (ns.ready || Promise.resolve(null)).then(function (reg) {
+        try { if (reg && reg.update) reg.update(); } catch (e) {}
+        var tries = 0;
+        function check() {
+          var c = ns.controller;
+          if (c) {
+            return swCapable(c).then(function (ok) {
+              return ok ? c : retry();
+            });
+          }
+          return retry();
+        }
+        function retry() {
+          if (++tries >= 5) return Promise.resolve(null);  // 最多约 2 秒
+          return new Promise(function (r) { setTimeout(r, 400); }).then(check);
+        }
+        return check();
+      }).catch(function () { return null; });
     }
 
     /* ---------------- 真实音频播放 ----------------
@@ -130,6 +182,7 @@
     var streamKind = null;      // 'native' | 'hls' | 'direct'，标记当前负载方式
     var loadSeq = 0;            // 递增序号：切台时让旧负载的异步回调失效
     var nativeTimer = null;     // 原生 HLS 负载检测超时
+    var currentLiveUrl = '';    // TVB 当前实时签名地址（原生降级 hls.js 时复用）
     var pausedByUser = false;   // 用户主动暂停：暂停期间的 stalled/waiting 不算缓冲
 
     /* ---------------- 系统媒体控制（锁屏 / 控制中心 / 耳机按键） ----------------
@@ -228,20 +281,26 @@
     }
 
     /* 起播失败兜底：hls.js 的 ERROR 里调用；原生失败则转 hls.js */
-    function playNative(s, seq) {
+    function playNative(s, seq, liveUrl) {
       streamKind = 'native';
       clearNativeTimer();
-      audio.src = proxyUrl(s.url);
+      audio.src = proxyUrl(liveUrl || s.url);
       audio.muted = false; syncMuteUI();  // 优先有声起播，被自动播放策略拦截时由 playAudio 回退静音
       playAudio(seq);
       // canPlayType 为 "maybe" 但实际不支持时，会静默失败（readyState 0 / MEDIA_ERR_SRC_NOT_SUPPORTED）。
       // 给一个探测窗口：超时仍未 playing 则降级 hls.js。
       nativeTimer = setTimeout(function () {
         if (seq !== loadSeq || streamKind !== 'native') return;
-        if (!state.playing) playHls(s, seq);
+        if (!state.playing) {
+          var target = liveUrl || currentLiveUrl;
+          var proxied = !!(target && target.indexOf('/__tvb__/') >= 0);
+          playHls(s, seq, target
+            ? { url: target, withCredentials: s.liveSource === 'tvb' && !proxied }
+            : undefined);
+        }
       }, 4000);
     }
-    function playHls(s, seq) {
+    function playHls(s, seq, opts) {
       if (!(w.Hls && w.Hls.isSupported())) {
         if (seq === loadSeq) {
           state.loading = false; state.error = true; updatePlayUI();
@@ -254,9 +313,12 @@
       audio.pause();
       audio.removeAttribute('src'); audio.load();
       streamKind = 'hls';
-      hls = new w.Hls();
+      /* TVB 的 Akamai 清单/分片靠 Set-Cookie(hdntl) 鉴权，hls.js 需带凭据请求 */
+      hls = new w.Hls(opts && opts.withCredentials
+        ? { xhrSetup: function (xhr) { try { xhr.withCredentials = true; } catch (e) {} } }
+        : undefined);
       hls.attachMedia(audio);
-      hls.loadSource(proxyUrl(s.url));
+      hls.loadSource(proxyUrl((opts && opts.url) || s.url));
       hls.on(w.Hls.Events.MANIFEST_PARSED, function () {
         if (seq !== loadSeq) return;
         audio.muted = false; syncMuteUI();
@@ -297,7 +359,11 @@
         if (streamKind === 'native') {
           // 原生负载失败（含 error code 4 = 不支持）：立即降级 hls.js
           var s = D.byId(state.current);
-          if (s && s.fmt === 'm3u8') { playHls(s, errSeq); return; }
+          if (s && s.fmt === 'm3u8') {
+            var target = (s.liveSource === 'tvb' && currentLiveUrl) ? currentLiveUrl : undefined;
+            playHls(s, errSeq, target ? { url: target, withCredentials: false } : undefined);
+            return;
+          }
         }
         onStreamError(errSeq);
       });
@@ -311,11 +377,39 @@
          直接给 audio.src 赋新值即可隐式中止旧加载并开始新加载。 */
       audio.pause();
       var seq = ++loadSeq;
+      currentLiveUrl = '';
       pausedByUser = false;
       state.loading = true; state.error = false; state.playing = false;
       updatePlayUI();
 
       if (!s.url) { state.loading = false; state.playing = true; updatePlayUI(); return; }
+
+      /* TVB 无线新闻：起播前实时换取带签名的 m3u8（官方接口需服务端代理中转 CORS），
+         用序号隔离防止快速切台时旧请求覆盖新台。 */
+      if (s.liveSource === 'tvb' && w.RadioCatalog && w.RadioCatalog.resolveTvbStream) {
+        w.RadioCatalog.resolveTvbStream(false).then(function (liveUrl) {
+          return swController().then(function (ctrl) { return { url: liveUrl, ctrl: ctrl }; });
+        }).then(function (r) {
+          if (seq !== loadSeq) return;
+          var liveUrl = r.url, ctrl = r.ctrl;
+          if (w.RadioCatalog.syncTvbStream) w.RadioCatalog.syncTvbStream(liveUrl);
+          var playUrl = liveUrl;
+          if (ctrl) {
+            try { ctrl.postMessage({ type: 'TVB_TOKEN', url: liveUrl }); } catch (e) {}
+            playUrl = tvbProxyUrl(liveUrl);
+          }
+          currentLiveUrl = playUrl;
+          var nativeHls = audio.canPlayType('application/vnd.apple.mpegurl') || audio.canPlayType('application/x-mpegurl');
+          if (nativeHls) playNative(s, seq, playUrl);
+          else playHls(s, seq, { url: playUrl, withCredentials: !ctrl });
+        }).catch(function () {
+          if (seq !== loadSeq) return;
+          state.loading = false; state.error = true; state.playing = false;
+          updatePlayUI(); refreshPages();
+          toast('无线新闻直播地址获取失败，请稍后重试');
+        });
+        return;
+      }
 
       if (s.fmt === 'm3u8') {
         var nativeHls = audio.canPlayType('application/vnd.apple.mpegurl') || audio.canPlayType('application/x-mpegurl');
