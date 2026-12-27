@@ -45,7 +45,7 @@
        内联脚本能拿到对象。打标记让 common.js 跳过路由生命周期、立即自启渲染。 */
     w.__radioStandalone = true;
     document.write(
-      '<script src="../js/remote-catalog.js?v=20261227f"><\/script>' +
+      '<script src="../js/remote-catalog.js?v=20261227g"><\/script>' +
       '<script src="../js/data.js?v=20261227a"><\/script>' +
       '<script src="../js/store.js?v=20261227a"><\/script>'
     );

@@ -332,11 +332,11 @@
       if (list[i] && list[i].liveSource === 'tvb') { list[i].streamUrl = url; return; }
     }
   }
-  function fetchTvbOnce(url) {
+  function fetchTvbOnce(url, timeout) {
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
       xhr.open('POST', url, true);
-      xhr.timeout = 8000;
+      xhr.timeout = timeout || 8000;
       try { xhr.setRequestHeader('Accept', 'application/json'); } catch (e) {}
       xhr.onload = function () {
         if (xhr.status < 200 || xhr.status >= 300) { reject(new Error('HTTP ' + xhr.status)); return; }
@@ -376,7 +376,10 @@
           : Promise.reject(new Error('TVB stream unavailable'));
       }
       var u = urls[i++];
-      return fetchTvbOnce(u).then(function (r) {
+      /* 浏览器直连官方接口未开放 CORS，必败；用 1.5 秒短超时快速回退签名地址，
+         避免耗光 Safari 的短暂用户激活窗口导致起播被自动播放策略拦截。 */
+      var tmo = (base && u.indexOf(base) === 0) ? 8000 : 1500;
+      return fetchTvbOnce(u, tmo).then(function (r) {
         tvbCache.url = r.url; tvbCache.expireAt = r.expireAt;
         syncTvbStream(r.url);
         return r.url;

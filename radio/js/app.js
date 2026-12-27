@@ -12,7 +12,7 @@
    * 加固：单个依赖加载失败/超时都不再让整条链 reject 进而使 RadioUI 缺失。
    * 每个依赖失败时调用对应兜底，保证后续依赖与 defineApp() 一定执行。 */
   var DEPS = [
-    { src: 'js/remote-catalog.js?v=20261227f', fallback: fallbackCatalog },
+    { src: 'js/remote-catalog.js?v=20261227g', fallback: fallbackCatalog },
     { src: 'js/data.js?v=20261227a', fallback: fallbackData },
     { src: 'js/store.js?v=20261227a', fallback: fallbackStore }
   ];
@@ -260,12 +260,13 @@
             if (p2 && typeof p2.then === 'function') {
               p2.then(function () {
                 if (seq != null && seq !== loadSeq) return;
-                /* 静音起播成功后，音频元素已获得用户激活；随后解除静音通常被允许。
-                   这样切台后能自动恢复声音，而不是一直"有进度条却没声音"。 */
-                setTimeout(function () {
-                  if (seq != null && seq !== loadSeq) return;
-                  if (audio.muted) { audio.muted = false; syncMuteUI(); }
-                }, 80);
+                /* Mac Safari 18+ 的自动播放策略：无用户激活时静音播放可以正常推进，
+                   但随后用 JS 把 muted 改回 false 会立即触发系统暂停（进度冻结、无声）。
+                   因此静音兜底起播后保持静音，显示「已静音播放 · 点击开启声音」，
+                   让用户点一下音量键（真实手势）解除静音；iPhone PWA / 有用户激活时
+                   前面的有声 play() 会直接成功，不会走到这里。 */
+                syncMuteUI();
+                toast('已静音播放 · 点击音量键开启声音');
               }).catch(onPlayFail);
             }
           }
@@ -352,6 +353,14 @@
       audio.addEventListener('canplay', function () { if (!state.playing && !pausedByUser) { state.loading = false; updatePlayUI(); } });
       audio.addEventListener('waiting', function () { if (!state.playing && !pausedByUser) { state.loading = true; updatePlayUI(); } });
       audio.addEventListener('stalled', function () { if (!state.playing && !pausedByUser) { state.loading = true; updatePlayUI(); } });
+      audio.addEventListener('pause', function () {
+        /* Safari 在无用户激活时解除静音会自动暂停媒体；同步修正播放态，避免界面显示"播放中"却无声 */
+        setTimeout(function () {
+          if (pausedByUser || !state.playing || !audio.paused) return;
+          state.playing = false; state.loading = false;
+          stopProg(); updatePlayUI(); refreshPages();
+        }, 0);
+      });
       audio.addEventListener('error', function () {
         // 同一个 audio 元素被多次切流，error 可能是上一条流迟到的事件。
         // 用 seq 比对丢弃过期错误，避免把刚切到的新台误判为失败。
