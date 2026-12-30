@@ -131,21 +131,42 @@ class MpKit {
     }
 
     /**
-     * 加载原生广告（传递广告位置/ID给iOS）
-     * 发原生消息前先执行 checkAdSlot 校验，不合规直接 fail 返回，不发消息。
-     * @param {HTMLElement} adDiv 广告容器DOM
-     * @param {object} callbacks 成功/失败回调
-     * @returns {boolean} 是否成功发起请求
+     * 【底层方法】把原生广告加载进「已经创建好的广告位 div」
+     * ------------------------------------------------------------------
+     * 职责：只负责校验 + 发原生消息，不创建节点、不注入样式、不延时。
+     * 传入的 adDiv 就是最终承载原生广告的那个 div（原生端按 adDiv.id 找到它并回填）。
+     *
+     * 调用前外部必须自己备好这个广告位 div，满足延伸广告规则：
+     *   1. 有唯一 id（原生端靠 id 定位）
+     *   2. overflow-x 为 scroll / auto / overlay，且非 display:none
+     *   3. 有子元素，子元素有高度或有非空白文本，且宽度超出父级内容区（如 width:101%）
+     *   4. 实测有横向可滚距离（scrollWidth > clientWidth 或几何差 > 0）
+     *   5. 初始 height:0，并带 data-intercept="true" 供原生端拦截
+     * 若不想自己拼这些条件，请改用下面的 insertNativeAd。
+     *
+     * 执行流程：
+     *   #checkAdSlot(adDiv) 校验 → 不合规则回调 fail({code:-4, message}) 并 return false（不发消息）
+     *   → 合规则取 getBoundingClientRect 作为 frame，带 id 发 loadNative 消息给 iOS
+     *   → 原生成功后自动 updateWebNative：用回调 frame.height 撑开 adDiv 高度并刷新原生视图
+     *   → 再执行外部 callbacks.success / callbacks.fail
+     *
+     * @param {HTMLElement} adDiv 已创建好的广告位 div（不是外层容器）
+     * @param {object} [callbacks={}] 回调 { success(res), fail(err) }
+     * @returns {boolean} 是否成功发起原生消息；校验不通过返回 false
      */
     /*
-        MpKit.loadNativeAd(adItem,{
-        success: (res) => {
-            console.log('原生广告拉取成功', res);
-        },
-        fail: (err) => {
-            console.warn('广告加载失败', err);
-        }
-    })
+        // 外部自己建好广告位节点，再交给 loadNativeAd
+        const adItem = document.createElement('div');
+        adItem.className = 'mp-ad-slot';
+        adItem.id = 'my-ad-1';
+        adItem.dataset.intercept = 'true';
+        adItem.innerHTML = '<div style="width:101%;height:100%;">loading...</div>';
+        document.getElementById('adwrap').appendChild(adItem);
+
+        MpKit.loadNativeAd(adItem, {
+            success: (res) => { console.log('原生广告拉取成功', res); },
+            fail:    (err) => { console.warn('广告加载失败', err); }
+        });
     */
     static loadNativeAd(adDiv, callbacks = {}) {
         const check = MpKit.#checkAdSlot(adDiv);
@@ -182,6 +203,79 @@ class MpKit {
             }
         };
         return MpSendNativeMessage(body, wrappedCallbacks);
+    }
+
+    /**
+     * 【便捷方法】往「容器盒子」里创建一个广告位 div，并延时加载原生广告
+     * ------------------------------------------------------------------
+     * 与 loadNativeAd 的区别：
+     *   · loadNativeAd(adDiv, cb)         → 传「已建好的广告位 div」，立即加载，外部自备样式/ID/规则
+     *   · insertNativeAd(box, cb, delay)  → 传「外层容器盒子」，MpKit 负责建广告位 div + 样式 + 延时，
+     *                                       最后再调用 loadNativeAd；外部只需准备一个空 div
+     *
+     * 执行流程：
+     *   1. 首次调用时注入 <style id="mpAdSlotStyle"> 到 head 末尾（只注入一次）：
+     *      .mp-ad-slot 的 overflow:scroll !important、隐藏滚动条、height:0、
+     *      零高度去边框等核心规则不可被外部覆盖；外部只可追加背景色、边框颜色、圆角等视觉样式。
+     *   2. 在容器 box 内新建广告位 div（className='mp-ad-slot'），
+     *      自动分配唯一 id（ad-<毫秒>_<时分秒>）、data-intercept='true'、
+     *      内含 width:101% 的占位子节点以满足滚动容器校验；宽度由块级元素自动撑满容器，
+     *      初始 height:0，原生回填后由 updateWebNative 撑开，容器高度 auto 跟着撑开。
+     *   3. 延时 delay 毫秒后调用 MpKit.loadNativeAd(adItem, callbacks) 完成校验与加载。
+     *
+     * 注意：box 必须是外层容器，不要传已建好的广告位节点，否则会在它内部再套一层广告位。
+     *
+     * @param {string|HTMLElement} box 外层容器 ID 或 DOM 节点（找不到则返回 null）
+     * @param {object} [callbacks={}] 透传给 loadNativeAd 的 { success(res), fail(err) }
+     * @param {number} [delay=500] 延时加载毫秒数，默认 500；传 0 表示立即加载
+     * @returns {HTMLElement|null} 创建的广告位 div 节点，便于外部后续操作
+     */
+    /*
+        // 页面里只需一个容器 div，然后一行调用即可
+        // <div id="adwrap"></div>
+        MpKit.insertNativeAd('adwrap', {
+            success: (res) => { console.log('原生广告拉取成功', res); },
+            fail:    (err) => { console.warn('广告加载失败', err); }
+        });          // 默认 500ms 后加载
+
+        MpKit.insertNativeAd('adwrap', callbacks, 0);     // 立即加载
+        MpKit.insertNativeAd('adwrap', callbacks, 1200);  // 1.2 秒后加载
+    */
+    static insertNativeAd(box, callbacks = {}, delay = 500) {
+        // 核心样式一次性注入到 head 末尾，不可被外部覆盖；外部只可追加背景色/边框色等视觉样式
+        if (!document.getElementById('mpAdSlotStyle')) {
+            const st = document.createElement('style');
+            st.id = 'mpAdSlotStyle';
+            st.textContent =
+              '.mp-ad-slot { overflow: scroll !important; -webkit-overflow-scrolling: touch !important; height: 0px; }' +
+              '.mp-ad-slot::-webkit-scrollbar { display: none !important; }' +
+              /* 核心修复：匹配静态 height:0 的 .mp-ad-slot，移除边框 */
+              '.mp-ad-slot:where(:not([style])) { border: none !important; }' +
+              /* 兜底：如果 JS 动态设置内联 height，也能匹配 */
+              '.mp-ad-slot[style*="height: 0"] { border: none !important; }';
+            document.head.appendChild(st);
+        }
+        const container = typeof box === 'string' ? document.getElementById(box) : (box || null);
+        if (!container || container.nodeType !== 1) {
+            console.warn('[MpKit] insertNativeAd 找不到容器：', box);
+            return null;
+        }
+        const date = new Date();
+        const hh = String(date.getHours()).padStart(2, '0');
+        const mm = String(date.getMinutes()).padStart(2, '0');
+        const ss = String(date.getSeconds()).padStart(2, '0');
+        const adItem = document.createElement('div');
+        adItem.className = 'mp-ad-slot';
+        adItem.id = 'ad-' + date.getTime() + '_' + hh + ':' + mm + ':' + ss;
+        adItem.innerHTML = '<div style="width: 101%; height: 100%;">Ad(' + adItem.id + ') loading...</div>';
+        adItem.dataset.intercept = 'true';
+        container.appendChild(adItem);
+
+        const ms = Math.max(0, Number(delay) || 0);
+        setTimeout(function () {
+            MpKit.loadNativeAd(adItem, callbacks);
+        }, ms);
+        return adItem;
     }
 
     /**
