@@ -241,7 +241,7 @@ class MpKit {
         MpKit.insertNativeAd('adwrap', callbacks, 0);     // 立即加载
         MpKit.insertNativeAd('adwrap', callbacks, 1200);  // 1.2 秒后加载
     */
-    static insertNativeAd(box, callbacks = {}, delay = 500) {
+    static insertNativeAd(box, callbacks = {}, delay = 0) {
         // 核心样式一次性注入到 head 末尾，不可被外部覆盖；外部只可追加背景色/边框色等视觉样式
         if (!document.getElementById('mpAdSlotStyle')) {
             const st = document.createElement('style');
