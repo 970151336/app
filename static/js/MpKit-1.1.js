@@ -267,7 +267,7 @@ class MpKit {
         const adItem = document.createElement('div');
         adItem.className = 'mp-ad-slot';
         adItem.id = 'ad-' + date.getTime() + '_' + hh + ':' + mm + ':' + ss;
-        adItem.innerHTML = '<div style="width: 101%; height: 100%;">Ad(' + adItem.id + ') loading...</div>';
+        adItem.innerHTML = '<div style="width: 101%; height: 100%; color: transparent;">Ad(' + adItem.id + ') loading...</div>';
         adItem.dataset.intercept = 'true';
         container.appendChild(adItem);
 
